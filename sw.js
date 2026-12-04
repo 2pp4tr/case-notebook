@@ -1,5 +1,5 @@
 /* 사건 수첩 · 서비스 워커 — 정적 파일을 캐시해 앱처럼 빠르게 엽니다. */
-var CACHE = 'casebook-v5';
+var CACHE = 'casebook-v6';
 var ASSETS = [
   './',
   './index.html',
@@ -15,11 +15,18 @@ var ASSETS = [
   './icons/favicon-64.png'
 ];
 
+// 설치할 때는 브라우저 HTTP 캐시를 건너뛰고 새 파일을 받아 둔다.
+function precache(cache) {
+  return Promise.all(ASSETS.map(function (url) {
+    return fetch(new Request(url, { cache: 'reload' })).then(function (res) {
+      if (res && res.status === 200) return cache.put(url, res);
+    }).catch(function () {});
+  }));
+}
+
 self.addEventListener('install', function (event) {
   event.waitUntil(
-    caches.open(CACHE).then(function (cache) {
-      return cache.addAll(ASSETS).catch(function () {});
-    }).then(function () { return self.skipWaiting(); })
+    caches.open(CACHE).then(precache).then(function () { return self.skipWaiting(); })
   );
 });
 
