@@ -591,5 +591,21 @@
 <script src="config.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script defer src="app.js"></script>
+<script>
+/* 새 버전이 배포되면 이미 앱을 열어 둔 폰도 한 번 새로고침해 최신 화면으로 바꿉니다.
+   (sw.js의 CACHE 값을 올릴 때 아래 ?v= 값도 같이 올려 주세요 — 등록 URL이 바뀌면 즉시 새 워커를 받습니다) */
+(function () {
+  var secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (!('serviceWorker' in navigator) || !secure) return;
+  var hadController = !!navigator.serviceWorker.controller;
+  var reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js?v=4').catch(function () {});
+})();
+</script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /* 사건 수첩 · 서비스 워커 — 정적 파일을 캐시해 앱처럼 빠르게 엽니다. */
-var CACHE = 'casebook-v3';
+var CACHE = 'casebook-v4';
 var ASSETS = [
   './',
   './index.html',

@@ -1155,9 +1155,6 @@
       var row = $('#installRow');
       if (row) row.hidden = false;
     });
-    if ('serviceWorker' in navigator && location.protocol === 'https:') {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
-    }
   }
 
   function showAuth() {
