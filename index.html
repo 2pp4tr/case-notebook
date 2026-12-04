@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>사건 수첩 · Case Notebook</title>
+<meta name="description" content="함께 모으는 단서, 함께 쌓는 추론. 팀을 위한 사건 수첩." />
+<meta name="theme-color" content="#0b0c0f" />
+<meta name="color-scheme" content="dark" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="사건 수첩" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body class="is-loading">
+
+<!-- ───────────────────────── icon sprite ───────────────────────── -->
+<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-logo" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15.2 15.2 21 21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M7.6 9.4h5.8M7.6 11.7h4.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity=".7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2 2 0 0 1 5 5.5h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clue" viewBox="0 0 24 24"><path d="M12 3.5c3.2 0 5.5 2.4 5.5 5.4 0 2.3-1.3 3.6-2.4 4.7-.8.8-1.1 1.4-1.1 2.4h-4c0-1-.3-1.6-1.1-2.4-1.1-1.1-2.4-2.4-2.4-4.7C6.5 5.9 8.8 3.5 12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.8 19h4.4M10.6 21h2.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-memo" viewBox="0 0 24 24"><path d="M5.5 4.5h9l4 4v11h-13z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14.5 4.5v4h4M8.5 12h7M8.5 15.5h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.6l1.9 1.1M17.2 15.3l1.9 1.1M4.9 16.4l1.9-1.1M17.2 8.7l1.9-1.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9.5" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.8 19c.4-3 2.7-4.6 5.7-4.6s5.3 1.6 5.7 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M16 5.7a3 3 0 0 1 0 5.7M17.6 14.8c1.9.5 3 1.9 3.3 4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.5-6.4 6.5-11a6.5 6.5 0 1 0-13 0C5.5 14.6 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H10l-4 3.2v-3.2H6.5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="10" r="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m5.5 17 4.8-4.6 3.2 3 2.4-2.2 3.1 3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V5.5h5V7M7.5 7l.8 12h7.4l.8-12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 5.5H6.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2H14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M11 12h9M17 9l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2L18.5 7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m15.4 15.4 4.6 4.6M8 10.8h5.6M10.8 8v5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-install" viewBox="0 0 24 24"><path d="M12 4v10M8 10.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19.5h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-offline" viewBox="0 0 24 24"><path d="M3 3l18 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M5.5 9.5A10 10 0 0 1 12 7c2.4 0 4.7.6 6.7 1.7M8.5 13.2A6 6 0 0 1 12 12c1.2 0 2.4.3 3.5.9M11 17a1.6 1.6 0 1 0 2 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-seal" viewBox="0 0 24 24"><path d="m12 3.2 2.2 2 3-.3 1.1 2.8 2.6 1.5-.8 2.9.8 2.9-2.6 1.5-1.1 2.8-3-.3-2.2 2-2.2-2-3 .3-1.1-2.8-2.6-1.5.8-2.9-.8-2.9 2.6-1.5L7.8 4.9l3 .3z" fill="currentColor" opacity=".18"/><path d="m8.6 12.2 2.2 2.2 4.6-4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<!-- ───────────────────────── auth ───────────────────────── -->
+<section class="auth" id="authScreen">
+  <div class="auth-hero">
+    <div class="hero-grain" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="brand-mark"><svg class="ic"><use href="#i-logo"></use></svg></div>
+      <p class="eyebrow">EST. 2026 · DETECTIVE ARCHIVE</p>
+      <h1 class="hero-title">사건 수첩<span class="hero-title-sub">CASE&nbsp;NOTEBOOK</span></h1>
+      <p class="hero-line" aria-live="polite"><span id="typeLine">획득한 단서를 한 곳에 모으세요.</span><span class="caret" aria-hidden="true"></span></p>
+      <ul class="hero-points">
+        <li><span class="num">01</span><span><b>단서 보드</b> — 발견 시각과 장소, 사진까지 그대로 기록</span></li>
+        <li><span class="num">02</span><span><b>공유 추론</b> — 모두의 메모와 의견이 실시간으로 쌓입니다</span></li>
+        <li><span class="num">03</span><span><b>어디서든</b> — 폰에서도, PC에서도 같은 수첩</span></li>
+      </ul>
+      <p class="hero-foot">🔍 초대 코드 하나면 동료 탐정과 같은 사건을 봅니다.</p>
+    </div>
+  </div>
+
+  <div class="auth-panel">
+    <div class="auth-card">
+      <div class="auth-tabs" role="tablist" aria-label="로그인 또는 회원가입">
+        <button type="button" class="auth-tab is-active" id="tabLogin" role="tab" aria-selected="true" data-authmode="login">로그인</button>
+        <button type="button" class="auth-tab" id="tabSignup" role="tab" aria-selected="false" data-authmode="signup">회원가입</button>
+      </div>
+
+      <form id="authForm" novalidate autocomplete="on">
+        <div class="field" id="fieldNickname" hidden>
+          <label for="authNickname">닉네임 <span class="hint">수첩에 표시될 이름</span></label>
+          <input id="authNickname" name="nickname" type="text" maxlength="20" placeholder="예: 회색 코트의 탐정" autocomplete="nickname" />
+        </div>
+        <div class="field">
+          <label for="authUsername">아이디 <span class="hint">영문·숫자 3~20자</span></label>
+          <input id="authUsername" name="username" type="text" maxlength="20" placeholder="chichi90" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+        </div>
+        <div class="field">
+          <label for="authPassword">비밀번호</label>
+          <input id="authPassword" name="password" type="password" minlength="6" placeholder="6자 이상" autocomplete="current-password" required />
+        </div>
+        <div class="field" id="fieldPassword2" hidden>
+          <label for="authPassword2">비밀번호 확인</label>
+          <input id="authPassword2" name="password2" type="password" minlength="6" placeholder="한 번 더 입력" autocomplete="new-password" />
+        </div>
+
+        <p class="form-error" id="authError" role="alert" hidden></p>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="authSubmit">
+          <span class="btn-label">수첩 열기</span>
+          <span class="spinner" aria-hidden="true"></span>
+        </button>
+
+        <button type="button" class="btn btn-ghost btn-block demo-enter" id="demoEnterBtn" data-act="demo-enter" hidden>
+          <svg class="ic"><use href="#i-search"></use></svg> 데모로 먼저 둘러보기
+        </button>
+
+        <p class="auth-note" id="authNote">
+          처음이라면 <b>회원가입</b> 탭에서 아이디를 만들 수 있어요. 이메일은 필요 없습니다.
+        </p>
+      </form>
+    </div>
+    <p class="auth-foot">사건 기록은 참여한 사건의 탐정들에게만 공개됩니다.</p>
+  </div>
+</section>
+
+<!-- ───────────────────────── app ───────────────────────── -->
+<div class="shell" id="appShell" hidden>
+  <header class="topbar">
+    <button class="brand" type="button" data-tab="cases" aria-label="사건 목록으로">
+      <svg class="ic"><use href="#i-logo"></use></svg>
+      <span class="brand-txt"><b>사건 수첩</b><i>CASE NOTEBOOK</i></span>
+    </button>
+
+    <nav class="tabs" aria-label="주요 화면">
+      <button type="button" class="tab" data-tab="cases"><svg class="ic"><use href="#i-folder"></use></svg><span>사건</span></button>
+      <button type="button" class="tab" data-tab="clues"><svg class="ic"><use href="#i-clue"></use></svg><span>단서</span></button>
+      <button type="button" class="tab" data-tab="memos"><svg class="ic"><use href="#i-memo"></use></svg><span>추론</span></button>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="live-dot" id="liveDot" title="실시간 연결"><i></i><em id="liveLabel">연결</em></span>
+      <button class="icon-btn" type="button" data-act="open-settings" aria-label="설정"><svg class="ic"><use href="#i-settings"></use></svg></button>
+      <button class="avatar-btn" type="button" data-act="open-settings" aria-label="내 계정">
+        <span class="avatar" id="meAvatar">?</span>
+        <span class="me-name" id="meName">탐정</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="demo-banner" id="demoBanner" hidden>
+    <span class="db-badge">DEMO</span>
+    <span class="db-txt" id="demoBannerText">데모 모드로 실행 중입니다. 기록은 이 브라우저에만 저장돼요.</span>
+    <button type="button" class="link-btn" data-act="open-setup">Supabase 연결하기</button>
+  </div>
+
+  <div class="offline-banner" id="offlineBanner" hidden>
+    <svg class="ic"><use href="#i-offline"></use></svg> 오프라인 — 연결되면 자동으로 다시 불러옵니다.
+  </div>
+
+  <main class="content" id="content">
+    <!-- 사건 목록 -->
+    <section class="view" id="viewCases" data-view="cases">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">DETECTIVE ARCHIVE</p>
+          <h2 class="page-title">사건 파일</h2>
+          <p class="page-sub" id="casesSub">참여 중인 사건을 한눈에.</p>
+        </div>
+        <div class="page-actions">
+          <button type="button" class="btn btn-ghost" data-act="open-join"><svg class="ic"><use href="#i-users"></use></svg>초대 코드로 참여</button>
+          <button type="button" class="btn btn-primary" data-act="open-case"><svg class="ic"><use href="#i-plus"></use></svg>새 사건</button>
+        </div>
+      </div>
+
+      <div class="seg" role="tablist" aria-label="사건 필터">
+        <button type="button" class="seg-btn is-active" data-filter="all" role="tab" aria-selected="true">전체</button>
+        <button type="button" class="seg-btn" data-filter="mine" role="tab" aria-selected="false">내 사건</button>
+      </div>
+
+      <div class="case-grid" id="casesList"></div>
+
+      <div class="empty" id="casesEmpty" hidden>
+        <div class="empty-mark"><svg class="ic"><use href="#i-folder"></use></svg></div>
+        <h3 id="casesEmptyTitle">아직 사건 파일이 없습니다</h3>
+        <p id="casesEmptyText">첫 사건을 만들거나, 동료에게 받은 초대 코드로 참여해 보세요.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-primary" data-act="open-case">새 사건 만들기</button>
+          <button type="button" class="btn btn-ghost" data-act="open-join">초대 코드 입력</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 단서 -->
+    <section class="view" id="viewClues" data-view="clues" hidden>
+      <div class="case-head" id="clueCaseHead">
+        <div class="case-head-main">
+          <p class="eyebrow">ACTIVE CASE</p>
+          <h2 class="case-title" id="clueCaseTitle">사건을 선택하세요</h2>
+          <div class="case-meta" id="clueCaseMeta"></div>
+        </div>
+        <div class="case-head-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-act="switch-case" id="clueSwitchBtn" hidden>사건 바꾸기</button>
+          <button type="button" class="btn btn-primary" data-act="open-clue" id="clueAddBtn"><svg class="ic"><use href="#i-plus"></use></svg>단서 기록</button>
+        </div>
+      </div>
+
+      <div class="clue-toolbar" id="clueToolbar" hidden>
+        <div class="clue-search">
+          <svg class="ic"><use href="#i-search"></use></svg>
+          <input type="search" id="clueSearch" placeholder="단서 검색 — 제목, 장소, 태그" aria-label="단서 검색" />
+        </div>
+        <div class="clue-count" id="clueCount"></div>
+      </div>
+
+      <div class="clue-grid" id="cluesList"></div>
+
+      <div class="empty" id="cluesEmpty" hidden>
+        <div class="empty-mark"><svg class="ic"><use href="#i-clue"></use></svg></div>
+        <h3 id="cluesEmptyTitle">첫 단서를 기록해 보세요</h3>
+        <p id="cluesEmptyText">사진과 발견 장소, 중요도를 남기면 동료들이 같은 그림을 그릴 수 있어요.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-primary" data-act="open-clue" id="clueEmptyAddBtn">단서 기록하기</button>
+          <button type="button" class="btn btn-ghost" data-act="switch-case" id="clueEmptySwitchBtn" hidden>다른 사건 보기</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 추론 -->
+    <section class="view" id="viewMemos" data-view="memos" hidden>
+      <div class="case-head" id="memoCaseHead">
+        <div class="case-head-main">
+          <p class="eyebrow">THEORIES &amp; MEMOS</p>
+          <h2 class="case-title" id="memoCaseTitle">사건을 선택하세요</h2>
+          <div class="case-meta" id="memoCaseMeta"></div>
+        </div>
+        <div class="case-head-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-act="switch-case" id="memoSwitchBtn" hidden>사건 바꾸기</button>
+        </div>
+      </div>
+
+      <form class="composer" id="memoForm" hidden>
+        <div class="composer-head">
+          <span class="avatar avatar-sm" id="memoAvatar">?</span>
+          <strong id="memoComposerName">나</strong>
+          <span class="composer-hint">추론은 사건의 모든 탐정에게 공유됩니다</span>
+        </div>
+        <input id="memoTitle" type="text" maxlength="80" placeholder="한 줄 제목 (선택)" autocomplete="off" />
+        <textarea id="memoBody" rows="3" maxlength="4000" placeholder="지금까지의 추론을 적어 보세요. 예: 피해자의 우산은 젖어 있지 않았다 — 비를 피해 들어온 게 아니다."></textarea>
+        <div class="composer-foot">
+          <label class="mini-select">
+            <svg class="ic"><use href="#i-clue"></use></svg>
+            <select id="memoClue" aria-label="관련 단서">
+              <option value="">관련 단서 없음</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary btn-sm">추론 남기기</button>
+        </div>
+      </form>
+
+      <div class="memo-list" id="memosList"></div>
+
+      <div class="empty" id="memosEmpty" hidden>
+        <div class="empty-mark"><svg class="ic"><use href="#i-memo"></use></svg></div>
+        <h3>아직 추론이 없습니다</h3>
+        <p>첫 번째 가설을 남겨 보세요. 동료들의 의견이 여기에 이어집니다.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-primary" data-act="focus-memo" id="memoEmptyBtn">추론 쓰기</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="하단 메뉴">
+    <button type="button" class="tabbar-btn" data-tab="cases"><svg class="ic"><use href="#i-folder"></use></svg><span>사건</span></button>
+    <button type="button" class="tabbar-btn" data-tab="clues"><svg class="ic"><use href="#i-clue"></use></svg><span>단서</span></button>
+    <button type="button" class="tabbar-btn" data-tab="memos"><svg class="ic"><use href="#i-memo"></use></svg><span>추론</span></button>
+    <button type="button" class="tabbar-btn" data-act="open-settings"><svg class="ic"><use href="#i-settings"></use></svg><span>설정</span></button>
+  </nav>
+</div>
+
+<!-- ───────────────────────── modals ───────────────────────── -->
+<div class="modal-root" id="modalRoot">
+
+  <!-- 새 사건 -->
+  <div class="modal" id="modalCase" role="dialog" aria-modal="true" aria-labelledby="modalCaseTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div><p class="eyebrow">NEW CASE FILE</p><h3 id="modalCaseTitle">새 사건 열기</h3></div>
+        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      </div>
+      <form id="formCase" class="modal-body" novalidate>
+        <div class="field">
+          <label for="caseTitle">사건 이름</label>
+          <input id="caseTitle" type="text" maxlength="80" placeholder="예: 새벽 두 시의 도서관" required />
+        </div>
+        <div class="field">
+          <label for="caseDesc">한 줄 설명 <span class="hint">선택</span></label>
+          <textarea id="caseDesc" rows="2" maxlength="300" placeholder="어떤 사건인지 짧게 적어 두세요."></textarea>
+        </div>
+        <div class="notice">
+          <svg class="ic"><use href="#i-users"></use></svg>
+          <p>사건을 만들면 <b>초대 코드</b>가 생깁니다. 동료에게 코드를 알려 주면 같은 수첩을 함께 봅니다.</p>
+        </div>
+        <p class="form-error" id="caseError" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>취소</button>
+          <button type="submit" class="btn btn-primary">사건 만들기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 초대 코드 -->
+  <div class="modal" id="modalJoin" role="dialog" aria-modal="true" aria-labelledby="modalJoinTitle" hidden>
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <div><p class="eyebrow">JOIN WITH CODE</p><h3 id="modalJoinTitle">초대 코드로 참여</h3></div>
+        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      </div>
+      <form id="formJoin" class="modal-body" novalidate>
+        <div class="field">
+          <label for="joinCode">초대 코드</label>
+          <input id="joinCode" type="text" maxlength="12" placeholder="예: K7QM2P" class="code-input" autocapitalize="characters" autocomplete="off" spellcheck="false" required />
+        </div>
+        <p class="form-error" id="joinError" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>취소</button>
+          <button type="submit" class="btn btn-primary">참여하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 새 단서 -->
+  <div class="modal" id="modalClue" role="dialog" aria-modal="true" aria-labelledby="modalClueTitle" hidden>
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <div><p class="eyebrow">LOG A CLUE</p><h3 id="modalClueTitle">단서 기록</h3></div>
+        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      </div>
+      <form id="formClue" class="modal-body" novalidate>
+        <div class="field">
+          <label for="clueTitle">단서 제목</label>
+          <input id="clueTitle" type="text" maxlength="80" placeholder="예: 젖지 않은 우산" required />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="clueDatetime">발견 시각</label>
+            <input id="clueDatetime" type="datetime-local" />
+          </div>
+          <div class="field">
+            <label for="cluePlace">발견 장소</label>
+            <input id="cluePlace" type="text" maxlength="80" placeholder="예: 2층 서재, 창가 책상" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>중요도</label>
+          <div class="stamps" id="clueStamps" role="radiogroup" aria-label="중요도">
+            <button type="button" class="stamp is-on" data-imp="1" role="radio" aria-checked="true">1</button>
+            <button type="button" class="stamp" data-imp="2" role="radio" aria-checked="false">2</button>
+            <button type="button" class="stamp" data-imp="3" role="radio" aria-checked="false">3</button>
+            <button type="button" class="stamp" data-imp="4" role="radio" aria-checked="false">4</button>
+            <button type="button" class="stamp" data-imp="5" role="radio" aria-checked="false">5</button>
+            <span class="stamp-label" id="stampLabel">결정적이진 않음</span>
+          </div>
+          <input type="hidden" id="clueImportance" value="1" />
+        </div>
+
+        <div class="field">
+          <label for="clueTags">태그 <span class="hint">쉼표로 구분</span></label>
+          <input id="clueTags" type="text" maxlength="120" placeholder="피해자, 서재, 습기" />
+        </div>
+
+        <div class="field">
+          <label for="clueDesc">상세 설명</label>
+          <textarea id="clueDesc" rows="3" maxlength="4000" placeholder="무엇을 보았는지, 왜 중요한지 적어 두세요."></textarea>
+        </div>
+
+        <div class="field">
+          <label>사진 <span class="hint">선택 · 10MB 이하</span></label>
+          <div class="drop" id="clueDrop">
+            <input id="clueImage" type="file" accept="image/*" hidden />
+            <div class="drop-empty" id="clueDropEmpty">
+              <svg class="ic"><use href="#i-image"></use></svg>
+              <p><b>사진을 끌어다 놓거나 눌러서 선택</b><span>단서를 찍어 두면 훨씬 정확해집니다.</span></p>
+            </div>
+            <div class="drop-preview" id="clueDropPreview" hidden>
+              <img id="cluePreviewImg" alt="선택한 단서 사진 미리보기" />
+              <button type="button" class="icon-btn drop-clear" id="clueImageClear" aria-label="사진 지우기"><svg class="ic"><use href="#i-close"></use></svg></button>
+              <span class="drop-name" id="clueFileName"></span>
+            </div>
+          </div>
+        </div>
+
+        <p class="form-error" id="clueError" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>취소</button>
+          <button type="submit" class="btn btn-primary" id="clueSubmit">단서 보관</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 단서 상세 -->
+  <div class="modal" id="modalClueView" role="dialog" aria-modal="true" aria-labelledby="clueViewTitle" hidden>
+    <div class="modal-card modal-lg clue-view">
+      <div class="modal-head">
+        <div><p class="eyebrow" id="clueViewEyebrow">EVIDENCE</p><h3 id="clueViewTitle">단서</h3></div>
+        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body" id="clueViewBody"></div>
+    </div>
+  </div>
+
+  <!-- 설정 -->
+  <div class="modal" id="modalSettings" role="dialog" aria-modal="true" aria-labelledby="modalSettingsTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div><p class="eyebrow">SETTINGS</p><h3 id="modalSettingsTitle">수첩 설정</h3></div>
+        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body" id="settingsBody"></div>
+    </div>
+  </div>
+
+  <!-- Supabase 연결 안내 -->
+  <div class="modal" id="modalSetup" role="dialog" aria-modal="true" aria-labelledby="modalSetupTitle" hidden>
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <div><p class="eyebrow">CONNECT SUPABASE</p><h3 id="modalSetupTitle">실제 수첩으로 연결하기</h3></div>
+        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body setup-body">
+        <ol class="steps">
+          <li><b>Supabase 프로젝트 만들기</b><span>supabase.com에서 새 프로젝트를 만듭니다.</span></li>
+          <li><b>SQL 실행</b><span>SQL Editor에서 <code>supabase/schema.sql</code> 전체를 붙여 넣고 실행합니다.</span></li>
+          <li><b>이메일 확인 끄기</b><span>Authentication → Providers → Email에서 <code>Confirm email</code>을 꺼야 아이디만으로 바로 가입됩니다.</span></li>
+          <li><b>키 넣기</b><span>Project Settings → API의 <code>Project URL</code>과 <code>anon public</code> 키를 <code>config.js</code>에 넣고 다시 배포합니다.</span></li>
+        </ol>
+        <div class="notice">
+          <svg class="ic"><use href="#i-seal"></use></svg>
+          <p><code>service_role</code> 키는 절대 넣지 마세요. anon 키만으로 동작하도록 설계되어 있습니다.</p>
+        </div>
+        <p class="setup-now" id="setupNow"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 확인 -->
+  <div class="modal" id="modalConfirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <div><p class="eyebrow">PLEASE CONFIRM</p><h3 id="confirmTitle">확인</h3></div>
+        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      </div>
+      <div class="modal-body">
+        <p class="confirm-text" id="confirmText"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>취소</button>
+          <button type="button" class="btn btn-danger" id="confirmOk">삭제</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 이미지 확대 -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="사진 확대" hidden>
+    <button type="button" class="lightbox-close" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+    <figure class="lightbox-fig">
+      <img id="lightboxImg" alt="단서 사진 확대" />
+      <figcaption id="lightboxCap"></figcaption>
+    </figure>
+    <div class="lightbox-tools">
+      <button type="button" class="btn btn-ghost btn-sm" id="zoomBtn"><svg class="ic"><use href="#i-zoom"></use></svg>확대 / 원래대로</button>
+      <a class="btn btn-ghost btn-sm" id="downloadBtn" download target="_blank" rel="noopener"><svg class="ic"><use href="#i-image"></use></svg>원본 열기</a>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<noscript><p style="padding:24px;color:#e8e2d5;background:#0b0c0f">이 앱을 쓰려면 자바스크립트를 켜 주세요.</p></noscript>
+
+<script src="config.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script defer src="app.js"></script>
+</body>
+</html>
