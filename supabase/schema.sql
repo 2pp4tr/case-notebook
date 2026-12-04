@@ -1,17 +1,19 @@
 -- ============================================================================
---  사건 수첩 · Case Notebook — Supabase 스키마 (v1)
+--  사건 수첩 · Case Notebook — Supabase 스키마 (v2 · TRPG 운영자/사건 파일)
 --  Supabase Dashboard → SQL Editor 에 이 파일 전체를 붙여 넣고 [Run] 한 번이면 됩니다.
 --  다시 실행해도 정책·함수·버킷이 중복 생성되지 않도록 작성했습니다.
+--  (v1을 이미 실행한 프로젝트라면 그대로 다시 실행하면 case_files 테이블·정책·버킷만 추가됩니다)
 --
 --  준비물 체크
 --   1) Authentication → Providers → Email → "Confirm email" 을 꺼 주세요.
 --      (아이디를 user@casebook.app 형태로 매핑해 쓰기 때문에 메일 확인을 쓰지 않습니다)
 --   2) 이 스크립트는 아래를 만듭니다.
---      · 테이블: profiles, cases, case_members, clues, memos, memo_comments
---      · RLS 정책: 사건 참여자만 읽기/쓰기, 작성자·사건 소유자만 수정/삭제
---      · 함수: 초대 코드 참여(join_case), 멤버 판별, 초대 코드 생성
+--      · 테이블: profiles, cases, case_members, clues, memos, memo_comments, case_files
+--      · RLS 정책: 사건 참여자만 읽기/쓰기,
+--                  사건 정보·사건 파일은 사건 소유자(운영자/GM)만 추가·수정·삭제
+--      · 함수: 초대 코드 참여(join_case), 멤버/소유자 판별, 초대 코드 생성
 --      · Realtime publication 등록
---      · Storage 버킷 clue-images(public) + 업로드/삭제 정책
+--      · Storage 버킷 clue-images(단서 사진) · case-files(사건 파일, public) + 업로드/삭제 정책
 -- ============================================================================
 
 create extension if not exists pgcrypto;
@@ -121,6 +123,19 @@ create table if not exists public.memo_comments (
   created_at  timestamptz not null default now()
 );
 
+-- 1-7. 사건 파일 (운영자가 올리는 브리핑 자료: 이미지·PDF·문서)
+--      실제 파일은 Storage 'case-files' 버킷에, 메타데이터만 여기에 저장합니다.
+create table if not exists public.case_files (
+  id          uuid primary key default gen_random_uuid(),
+  case_id     uuid not null references public.cases(id) on delete cascade,
+  file_path   text not null,
+  file_name   text not null default '',
+  mime_type   text not null default '',
+  file_size   bigint not null default 0 check (file_size >= 0),
+  uploaded_by uuid references auth.users(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+
 -- 인덱스
 create index if not exists cases_owner_idx        on public.cases(owner_id);
 create index if not exists cases_invite_idx       on public.cases(invite_code);
@@ -130,6 +145,7 @@ create index if not exists memos_case_idx         on public.memos(case_id, creat
 create index if not exists memos_clue_idx         on public.memos(clue_id);
 create index if not exists comments_case_idx      on public.memo_comments(case_id, created_at);
 create index if not exists comments_memo_idx      on public.memo_comments(memo_id, created_at);
+create index if not exists case_files_case_idx    on public.case_files(case_id, created_at);
 
 -- updated_at 트리거
 drop trigger if exists cases_touch on public.cases;
@@ -290,6 +306,7 @@ alter table public.case_members  enable row level security;
 alter table public.clues         enable row level security;
 alter table public.memos         enable row level security;
 alter table public.memo_comments enable row level security;
+alter table public.case_files    enable row level security;
 
 -- 4-1. profiles ---------------------------------------------------------------
 drop policy if exists "profiles readable by members" on public.profiles;
@@ -406,6 +423,33 @@ create policy "comments delete by author or owner" on public.memo_comments
   for delete to authenticated
   using (public.can_manage_case_content(case_id, created_by));
 
+-- 4-7. case_files (사건 파일) ------------------------------------------------
+-- 읽기: 그 사건의 참여자
+-- 추가·수정·삭제: 사건 소유자(운영자)만
+-- (사건 정보(cases)의 추가·수정·삭제는 위 4-2의 정책대로 소유자만 가능합니다)
+drop policy if exists "case files readable by members" on public.case_files;
+create policy "case files readable by members" on public.case_files
+  for select to authenticated using (public.is_case_member(case_id));
+
+drop policy if exists "case files insert by owner" on public.case_files;
+create policy "case files insert by owner" on public.case_files
+  for insert to authenticated
+  with check (
+    public.is_case_owner(case_id)
+    and uploaded_by = auth.uid()
+  );
+
+drop policy if exists "case files update by owner" on public.case_files;
+create policy "case files update by owner" on public.case_files
+  for update to authenticated
+  using (public.is_case_owner(case_id))
+  with check (public.is_case_owner(case_id));
+
+drop policy if exists "case files delete by owner" on public.case_files;
+create policy "case files delete by owner" on public.case_files
+  for delete to authenticated
+  using (public.is_case_owner(case_id));
+
 -- ----------------------------------------------------------------------------
 -- 5. Storage — clue-images 버킷
 --    경로 규칙: {case_id}/{uuid}.jpg  (첫 폴더가 사건 ID)
@@ -469,13 +513,88 @@ create policy "clue images member delete" on storage.objects
   );
 
 -- ----------------------------------------------------------------------------
--- 6. Realtime — 새 단서/추론/의견이 새로고침 없이 도착하도록 등록
+-- 5-2. Storage — case-files 버킷 (사건 파일/브리핑 자료)
+--      경로 규칙: {case_id}/{uuid}.{ext}  (첫 폴더가 사건 ID)
+--      읽기: public (경로를 아는 사람은 열람 가능, 검색에는 노출되지 않음)
+--      쓰기/수정/삭제: 해당 사건의 소유자(운영자)만
+-- ----------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'case-files', 'case-files', true, 20971520,
+  array[
+    'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif',
+    'application/pdf', 'text/plain', 'text/markdown', 'application/json',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/x-hwp', 'application/haansoft-hwp', 'application/haansoft-hwpx',
+    'application/octet-stream'
+  ]
+)
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "case files public read" on storage.objects;
+create policy "case files public read" on storage.objects
+  for select to anon, authenticated
+  using (bucket_id = 'case-files');
+
+drop policy if exists "case files owner upload" on storage.objects;
+create policy "case files owner upload" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'case-files'
+    and exists (
+      select 1 from public.cases c
+      where c.owner_id = auth.uid()
+        and c.id::text = (storage.foldername(name))[1]
+    )
+  );
+
+drop policy if exists "case files owner update" on storage.objects;
+create policy "case files owner update" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'case-files'
+    and exists (
+      select 1 from public.cases c
+      where c.owner_id = auth.uid()
+        and c.id::text = (storage.foldername(name))[1]
+    )
+  )
+  with check (
+    bucket_id = 'case-files'
+    and exists (
+      select 1 from public.cases c
+      where c.owner_id = auth.uid()
+        and c.id::text = (storage.foldername(name))[1]
+    )
+  );
+
+drop policy if exists "case files owner delete" on storage.objects;
+create policy "case files owner delete" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'case-files'
+    and exists (
+      select 1 from public.cases c
+      where c.owner_id = auth.uid()
+        and c.id::text = (storage.foldername(name))[1]
+    )
+  );
+
+-- ----------------------------------------------------------------------------
+-- 6. Realtime — 새 단서/추론/의견/사건 파일이 새로고침 없이 도착하도록 등록
 -- ----------------------------------------------------------------------------
 alter table public.cases         replica identity full;
 alter table public.case_members  replica identity full;
 alter table public.clues         replica identity full;
 alter table public.memos         replica identity full;
 alter table public.memo_comments replica identity full;
+alter table public.case_files    replica identity full;
 
 do $$
 declare
@@ -485,7 +604,7 @@ begin
     create publication supabase_realtime;
   end if;
 
-  foreach t in array array['cases', 'clues', 'memos', 'memo_comments']
+  foreach t in array array['cases', 'clues', 'memos', 'memo_comments', 'case_files']
   loop
     if not exists (
       select 1 from pg_publication_tables

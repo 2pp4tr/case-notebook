@@ -1,5 +1,5 @@
 /* 사건 수첩 · 서비스 워커 — 정적 파일을 캐시해 앱처럼 빠르게 엽니다. */
-var CACHE = 'casebook-v1';
+var CACHE = 'casebook-v3';
 var ASSETS = [
   './',
   './index.html',
@@ -9,9 +9,10 @@ var ASSETS = [
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/maskable-192.png',
+  './icons/maskable-512.png',
   './icons/apple-touch-icon.png',
-  './icons/favicon-64.png',
-  './assets/demo-plan.svg'
+  './icons/favicon-64.png'
 ];
 
 self.addEventListener('install', function (event) {

@@ -19,7 +19,11 @@
   );
 
   var BUCKET = 'clue-images';
-  var DEMO_KEY = 'casebook.demo.v1';
+  var FILE_BUCKET = 'case-files';
+  var FILE_MAX = 20 * 1024 * 1024;
+  var FILE_TYPES = /^(image\/(jpeg|png|webp|gif|heic|heif)|application\/pdf|text\/(plain|markdown)|application\/msword|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|presentationml\.presentation|spreadsheetml\.sheet)|application\/(x-hwp|haansoft-hwp|haansoft-hwpx|octet-stream)|application\/json)$/i;
+  var FILE_EXT = /\.(jpe?g|png|webp|gif|heic|heif|pdf|txt|md|doc|docx|hwp|hwpx|ppt|pptx|xls|xlsx|csv|json)$/i;
+  var DEMO_KEY = 'casebook.demo.v2';
   var ACTIVE_KEY = 'casebook.activeCase';
   var AUTH_MODE_KEY = 'casebook.authMode';
 
@@ -96,7 +100,7 @@
     if (/JWT|jwt|token is expired|invalid claim/i.test(m)) return '로그인이 만료되었습니다. 새로고침 후 다시 로그인해 주세요.';
     if (/permission denied/i.test(m)) return '권한이 없습니다. supabase/schema.sql을 다시 실행해 주세요.';
     if (/duplicate key|already exists/i.test(m)) return '이미 존재하는 값입니다.';
-    if (/Bucket not found/i.test(m)) return '사진 저장소(clue-images)가 없습니다. schema.sql을 실행해 주세요.';
+    if (/Bucket not found/i.test(m)) return '사진/파일 저장소가 없습니다. schema.sql을 실행해 주세요.';
     if (/AUTH_REQUIRED/.test(m)) return '로그인이 필요합니다.';
     if (/INVITE_NOT_FOUND/.test(m)) return '초대 코드를 찾을 수 없습니다. 코드를 다시 확인해 주세요.';
     if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return '서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.';
@@ -173,6 +177,74 @@
     });
   }
 
+  /* ---------------- demo file store (IndexedDB) ---------------- */
+  var IDB_NAME = 'casebook-files';
+  var IDB_STORE = 'blobs';
+  var idbPromise = null;
+
+  function idbOpen() {
+    if (!window.indexedDB) return Promise.reject(new Error('이 브라우저에서는 파일을 저장할 수 없습니다.'));
+    if (!idbPromise) {
+      idbPromise = new Promise(function (resolve, reject) {
+        var req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = function () {
+          if (!req.result.objectStoreNames.contains(IDB_STORE)) req.result.createObjectStore(IDB_STORE);
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error || new Error('파일 저장소를 열지 못했습니다.')); };
+      });
+    }
+    return idbPromise;
+  }
+
+  function idbDo(mode, fn) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(IDB_STORE, mode);
+        var req;
+        try { req = fn(tx.objectStore(IDB_STORE)); } catch (e) { reject(e); return; }
+        tx.oncomplete = function () { resolve(req ? req.result : undefined); };
+        tx.onerror = function () { reject(tx.error || new Error('파일 저장소 오류가 발생했습니다.')); };
+        tx.onabort = function () { reject(tx.error || new Error('파일 저장소 오류가 발생했습니다.')); };
+      });
+    });
+  }
+
+  function idbPut(key, blob) { return idbDo('readwrite', function (s) { return s.put(blob, key); }); }
+  function idbGet(key) { return idbDo('readonly', function (s) { return s.get(key); }).then(function (v) { return v || null; }); }
+  function idbDel(key) { return idbDo('readwrite', function (s) { return s.delete(key); }); }
+
+  /* ---------------- case file helpers ---------------- */
+  function checkFile(file) {
+    if (!file) return '파일을 읽지 못했습니다.';
+    if (file.size > FILE_MAX) return '“' + file.name + '” 파일이 20MB를 넘습니다.';
+    var byType = FILE_TYPES.test(file.type || '');
+    var byExt = FILE_EXT.test(file.name || '');
+    if (!byType && !byExt) return '“' + file.name + '” 형식은 올릴 수 없습니다. (이미지·PDF·문서)';
+    return '';
+  }
+
+  function fileKind(f) {
+    var name = (f && f.file_name) || '';
+    var mime = (f && f.mime_type) || '';
+    if (/^image\//i.test(mime) || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(name)) return 'image';
+    if (/^application\/pdf$/i.test(mime) || /\.pdf$/i.test(name)) return 'pdf';
+    return 'doc';
+  }
+
+  function fileExt(name) {
+    var m = /\.([A-Za-z0-9]{1,6})$/.exec(String(name || ''));
+    return m ? m[1].toUpperCase() : 'FILE';
+  }
+
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (!n) return '';
+    var u = ['B', 'KB', 'MB', 'GB'], i = 0;
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+    return (i === 0 ? Math.round(n) : n.toFixed(n < 10 ? 1 : 0)) + ' ' + u[i];
+  }
+
   /* ---------------- app state ---------------- */
   var S = {
     mode: 'demo',
@@ -188,6 +260,8 @@
     clues: [],
     memos: [],
     comments: {},
+    caseFiles: [],
+    pendingCaseFiles: [],
     filter: 'all',
     tab: 'cases',
     clueQuery: '',
@@ -202,12 +276,11 @@
      DEMO BACKEND  (localStorage)
      ============================================================ */
   function seedDemo() {
-    var now = Date.now();
-    var iso = function (msAgo) { return new Date(now - msAgo).toISOString(); };
+    // TRPG 사건 수첩: 처음 열면 사건이 하나도 없는 상태에서 시작한다.
+    // 운영자가 사건과 사건 파일을 직접 등록하고, 참여자는 초대 코드로 들어온다.
     var uidMe = 'u_chichi', uidGray = 'u_gray', uidCrane = 'u_crane';
-    var c1 = 'c_dawn_library', c2 = 'c_red_garden';
     return {
-      version: 1,
+      version: 2,
       users: [
         { id: uidMe, username: 'chichi', pass: 'demo1234', nickname: '치치' },
         { id: uidGray, username: 'graycoat', pass: 'demo1234', nickname: '회색 코트' },
@@ -219,75 +292,12 @@
         u_gray: { id: uidGray, username: 'graycoat', nickname: '회색 코트' },
         u_crane: { id: uidCrane, username: 'papercrane', nickname: '종이학' }
       },
-      cases: [
-        {
-          id: c1, title: '새벽 두 시의 도서관',
-          description: '폐관 후 사라진 사서. 마지막 목격은 2층 열람실이었다.',
-          invite_code: 'K7QM2P', owner_id: uidMe, created_at: iso(1000 * 60 * 60 * 30)
-        },
-        {
-          id: c2, title: '붉은 정원의 초대장',
-          description: '이름 없는 초대장이 도착한 날, 정원의 장미가 모두 잘려 있었다.',
-          invite_code: 'R3DX9A', owner_id: uidCrane, created_at: iso(1000 * 60 * 60 * 6)
-        }
-      ],
-      members: [
-        { case_id: c1, user_id: uidMe, role: 'owner', joined_at: iso(1000 * 60 * 60 * 30) },
-        { case_id: c1, user_id: uidGray, role: 'member', joined_at: iso(1000 * 60 * 60 * 26) },
-        { case_id: c1, user_id: uidCrane, role: 'member', joined_at: iso(1000 * 60 * 60 * 20) },
-        { case_id: c2, user_id: uidCrane, role: 'owner', joined_at: iso(1000 * 60 * 60 * 6) },
-        { case_id: c2, user_id: uidMe, role: 'member', joined_at: iso(1000 * 60 * 60 * 4) }
-      ],
-      clues: [
-        {
-          id: 'cl_umbrella', case_id: c1, title: '젖지 않은 우산',
-          description: '현관 우산꽂이에 있던 피해자의 우산. 그날 밤 9시부터 비가 내렸는데 우산살과 손잡이가 완전히 말라 있었다. 누군가 실내에서만 쓴 우산이거나, 비를 피해 들어온 사람이 우산을 바꿔 놓은 것이다.',
-          found_at: iso(1000 * 60 * 60 * 24 + 1000 * 60 * 40), found_place: '1층 현관 우산꽂이',
-          tags: ['피해자', '현관', '비'], importance: 4, image_path: null,
-          created_by: uidGray, author_name: '회색 코트', created_at: iso(1000 * 60 * 60 * 23)
-        },
-        {
-          id: 'cl_plan', case_id: c1, title: '열람실 평면도',
-          description: '관리실 책상 서랍에서 나온 손으로 그린 평면도. 비상구 옆 서가 한 곳만 붉은 펜으로 동그라미가 쳐져 있다. 그 서가는 지도·지리 코너로, 사서가 마지막으로 있던 자리이기도 하다.',
-          found_at: iso(1000 * 60 * 60 * 22), found_place: '1층 관리실 책상 서랍',
-          tags: ['도면', '열람실', '비상구'], importance: 3,
-          image_path: 'assets/demo-plan.svg', image_url: 'assets/demo-plan.svg',
-          created_by: uidMe, author_name: '치치', created_at: iso(1000 * 60 * 60 * 21)
-        },
-        {
-          id: 'cl_record', case_id: c1, title: '23:07의 대출 기록',
-          description: '폐관 시각은 22:00인데, 23:07에 청구기호 813.6-K가 대출 처리되어 있다. 반납함이 아니라 서가에서 직접 꺼낸 흔적. 그런데 813.6-K는 추리 소설이 아니라 지도 코너의 청구기호다.',
-          found_at: iso(1000 * 60 * 60 * 20), found_place: '대출 기록 단말기',
-          tags: ['기록', '청구기호', '23:07'], importance: 5, image_path: null,
-          created_by: uidCrane, author_name: '종이학', created_at: iso(1000 * 60 * 60 * 19)
-        }
-      ],
-      memos: [
-        {
-          id: 'm_umbrella', case_id: c1, clue_id: 'cl_umbrella',
-          title: '우산은 알리바이다',
-          body: '비가 오는데 우산이 젖지 않았다면, 피해자는 밤에 밖으로 나가지 않았다. 아니면 누군가 우산을 실내로 옮겨 놓았거나. 두 경우 모두 2층 열람실 비상구 쪽을 먼저 봐야 한다.',
-          created_by: uidGray, author_name: '회색 코트', created_at: iso(1000 * 60 * 60 * 18)
-        },
-        {
-          id: 'm_callnum', case_id: c1, clue_id: 'cl_record',
-          title: '청구기호는 일부러 틀렸다',
-          body: '813.6-K는 추리 소설 서가가 아니라 지도 코너 번호다. 23시에 도서관에 남아 있던 사람이 지도 코너로 향했다는 뜻. 평면도에 동그라미 쳐진 서가와 같은 곳이다.',
-          created_by: uidMe, author_name: '치치', created_at: iso(1000 * 60 * 60 * 15)
-        }
-      ],
-      comments: [
-        {
-          id: 'cm_1', case_id: c1, memo_id: 'm_umbrella',
-          body: '비상구 쪽 CCTV는 23시부터 꺼져 있었다고 관리인이 말했어요. 그 시간에 도서관에 있던 사람은 관리인뿐이라는 뜻이죠.',
-          created_by: uidMe, author_name: '치치', created_at: iso(1000 * 60 * 60 * 16)
-        },
-        {
-          id: 'cm_2', case_id: c1, memo_id: 'm_umbrella',
-          body: '관리인 진술이 사실이라면, 23:07 대출 기록은 관리인이 올린 걸 수도 있겠네요. 확인해 볼까요?',
-          created_by: uidCrane, author_name: '종이학', created_at: iso(1000 * 60 * 60 * 14)
-        }
-      ],
+      cases: [],
+      members: [],
+      clues: [],
+      memos: [],
+      comments: [],
+      case_files: [],
       images: {}
     };
   }
@@ -296,6 +306,7 @@
     this.data = null;
     this.storageHandler = null;
     this.memHandler = null;
+    this.fileUrls = {};
     this.load();
   }
 
@@ -307,6 +318,7 @@
     }
     if (!this.data || !this.data.cases) { this.data = seedDemo(); this.save(); }
     if (!this.data.images) this.data.images = {};
+    if (!this.data.case_files) this.data.case_files = [];
     return this.data;
   };
 
@@ -375,10 +387,19 @@
   DemoApi.prototype.loadCases = function () {
     var d = this.data;
     var counts = {};
-    d.clues.forEach(function (c) { counts[c.case_id] = counts[c.case_id] || { clues: 0, memos: 0 }; counts[c.case_id].clues++; });
-    d.memos.forEach(function (m) { counts[m.case_id] = counts[m.case_id] || { clues: 0, memos: 0 }; counts[m.case_id].memos++; });
+    var bump = function (caseId, key) {
+      counts[caseId] = counts[caseId] || { clues: 0, memos: 0, files: 0 };
+      counts[caseId][key]++;
+    };
+    d.clues.forEach(function (c) { bump(c.case_id, 'clues'); });
+    d.memos.forEach(function (m) { bump(m.case_id, 'memos'); });
+    (d.case_files || []).forEach(function (f) { bump(f.case_id, 'files'); });
+    var me = S.user && S.user.id;
+    var mine = me ? d.cases.filter(function (c) {
+      return d.members.some(function (m) { return m.case_id === c.id && m.user_id === me; });
+    }) : [];
     return Promise.resolve({
-      cases: d.cases.slice().sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); }),
+      cases: mine.sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); }),
       members: d.members.slice(),
       profiles: d.profiles,
       counts: counts
@@ -418,10 +439,50 @@
     return Promise.resolve(found);
   };
 
+  DemoApi.prototype.isOwner = function (caseId) {
+    return this.data.cases.some(function (c) { return c.id === caseId && c.owner_id === S.user.id; });
+  };
+
+  DemoApi.prototype.updateCase = function (id, payload) {
+    var d = this.data;
+    if (!this.isOwner(id)) return Promise.reject(new Error('사건 관리는 운영자만 할 수 있습니다.'));
+    for (var i = 0; i < d.cases.length; i++) {
+      if (d.cases[i].id !== id) continue;
+      d.cases[i].title = payload.title;
+      d.cases[i].description = payload.description || '';
+      d.cases[i].updated_at = new Date().toISOString();
+      this.save();
+      return Promise.resolve(d.cases[i]);
+    }
+    return Promise.reject(new Error('사건을 찾을 수 없습니다.'));
+  };
+
+  DemoApi.prototype.deleteCase = function (id) {
+    if (!this.isOwner(id)) return Promise.reject(new Error('사건 관리는 운영자만 할 수 있습니다.'));
+    var d = this.data;
+    var self = this;
+    d.cases = d.cases.filter(function (c) { return c.id !== id; });
+    d.members = d.members.filter(function (m) { return m.case_id !== id; });
+    d.clues = d.clues.filter(function (c) { return c.case_id !== id; });
+    d.memos = d.memos.filter(function (m) { return m.case_id !== id; });
+    d.comments = d.comments.filter(function (c) { return c.case_id !== id; });
+    (d.case_files || []).forEach(function (f) {
+      if (f.case_id !== id || !f.file_path) return;
+      if (self.fileUrls[f.file_path]) {
+        try { URL.revokeObjectURL(self.fileUrls[f.file_path]); } catch (e) {}
+        delete self.fileUrls[f.file_path];
+      }
+      idbDel(f.file_path).catch(function () {});
+    });
+    d.case_files = (d.case_files || []).filter(function (f) { return f.case_id !== id; });
+    this.save();
+    return Promise.resolve();
+  };
+
   DemoApi.prototype.listMembers = function (caseId) {
     var d = this.data;
     var list = d.members.filter(function (m) { return m.case_id === caseId; }).map(function (m) {
-      var p = d.profiles[m.user_id] || { nickname: '탐정', username: '' };
+      var p = d.profiles[m.user_id] || { nickname: '참여자', username: '' };
       return { case_id: m.case_id, user_id: m.user_id, role: m.role, nickname: p.nickname, username: p.username };
     });
     return Promise.resolve(list);
@@ -505,6 +566,70 @@
     return Promise.resolve();
   };
 
+  DemoApi.prototype.listCaseFiles = function (caseId) {
+    var d = this.data;
+    if (!d.case_files) d.case_files = [];
+    var rows = d.case_files.filter(function (f) { return f.case_id === caseId; })
+      .slice().sort(function (a, b) { return new Date(a.created_at) - new Date(b.created_at); });
+    var self = this;
+    return Promise.all(rows.map(function (f) {
+      if (!f.file_path || self.fileUrls[f.file_path]) return null;
+      return idbGet(f.file_path).then(function (blob) {
+        if (blob) self.fileUrls[f.file_path] = URL.createObjectURL(blob);
+      }).catch(function () {});
+    })).then(function () { return rows; });
+  };
+
+  DemoApi.prototype.addCaseFile = function (row) {
+    if (!this.isOwner(row.case_id)) return Promise.reject(new Error('사건 파일은 운영자만 등록할 수 있습니다.'));
+    var d = this.data;
+    if (!d.case_files) d.case_files = [];
+    var full = {
+      id: 'f_' + uid(), case_id: row.case_id, file_path: row.file_path,
+      file_name: row.file_name || '', mime_type: row.mime_type || '',
+      file_size: row.file_size || 0, uploaded_by: S.user.id,
+      created_at: new Date().toISOString()
+    };
+    d.case_files.push(full);
+    this.save();
+    return Promise.resolve(full);
+  };
+
+  DemoApi.prototype.deleteCaseFile = function (file) {
+    if (!file) return Promise.resolve();
+    if (!this.isOwner(file.case_id)) return Promise.reject(new Error('사건 파일은 운영자만 삭제할 수 있습니다.'));
+    var d = this.data;
+    d.case_files = (d.case_files || []).filter(function (f) { return f.id !== file.id; });
+    var path = file.file_path;
+    if (path) {
+      if (this.fileUrls[path]) {
+        try { URL.revokeObjectURL(this.fileUrls[path]); } catch (e) {}
+        delete this.fileUrls[path];
+      }
+      idbDel(path).catch(function () {});
+    }
+    this.save();
+    return Promise.resolve();
+  };
+
+  DemoApi.prototype.uploadCaseFile = function (file, caseId) {
+    if (!this.isOwner(caseId)) return Promise.reject(new Error('사건 파일은 운영자만 등록할 수 있습니다.'));
+    var self = this;
+    var path = 'demo/' + caseId + '/' + uid();
+    return idbPut(path, file).then(function () {
+      try { self.fileUrls[path] = URL.createObjectURL(file); } catch (e) {}
+      return { path: path };
+    });
+  };
+
+  DemoApi.prototype.caseFileUrl = function (path) {
+    return (path && this.fileUrls[path]) || '';
+  };
+
+  DemoApi.prototype.caseFileDownloadUrl = function (file) {
+    return this.caseFileUrl(file && file.file_path);
+  };
+
   DemoApi.prototype.uploadImage = function (blob, caseId) {
     var self = this;
     return new Promise(function (resolve, reject) {
@@ -556,6 +681,12 @@
   };
 
   DemoApi.prototype.resetDemo = function () {
+    var self = this;
+    Object.keys(this.fileUrls || {}).forEach(function (p) {
+      try { URL.revokeObjectURL(self.fileUrls[p]); } catch (e) {}
+    });
+    this.fileUrls = {};
+    idbDo('readwrite', function (s) { return s.clear(); }).catch(function () {});
     this.data = seedDemo();
     this.save();
     return Promise.resolve();
@@ -647,19 +778,21 @@
       sb.from('case_members').select('case_id,user_id,role'),
       sb.from('profiles').select('id,username,nickname'),
       sb.from('clues').select('case_id'),
-      sb.from('memos').select('case_id')
+      sb.from('memos').select('case_id'),
+      sb.from('case_files').select('case_id')
     ]).then(function (res) {
-      var c = res[0], m = res[1], p = res[2], cl = res[3], me = res[4];
+      var c = res[0], m = res[1], p = res[2], cl = res[3], me = res[4], fl = res[5];
       if (c.error) throw new Error(c.error.message);
       var counts = {};
       var bump = function (rows, key) {
         (rows || []).forEach(function (r) {
-          counts[r.case_id] = counts[r.case_id] || { clues: 0, memos: 0 };
+          counts[r.case_id] = counts[r.case_id] || { clues: 0, memos: 0, files: 0 };
           counts[r.case_id][key]++;
         });
       };
       bump(cl.data, 'clues');
       bump(me.data, 'memos');
+      bump(fl.data, 'files');
       var profiles = {};
       (p.data || []).forEach(function (row) { profiles[row.id] = row; });
       return {
@@ -715,7 +848,7 @@
           var pf = map[r.user_id] || {};
           return {
             case_id: r.case_id, user_id: r.user_id, role: r.role,
-            nickname: pf.nickname || '탐정', username: pf.username || ''
+            nickname: pf.nickname || '참여자', username: pf.username || ''
           };
         });
       });
@@ -788,6 +921,92 @@
     });
   };
 
+  LiveApi.prototype.updateCase = function (id, payload) {
+    return this.sb.from('cases').update({
+      title: payload.title,
+      description: payload.description || ''
+    }).eq('id', id).select('*').single().then(function (res) {
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    });
+  };
+
+  LiveApi.prototype.deleteCase = function (id) {
+    var sb = this.sb;
+    // 사건 파일 오브젝트를 먼저 지우고(실패해도 계속), 사건 행을 지운다(나머지는 cascade).
+    var cleanup = sb.storage.from(FILE_BUCKET).list(id).then(function (res) {
+      var list = (res && res.data) || [];
+      if (!list.length) return null;
+      return sb.storage.from(FILE_BUCKET).remove(list.map(function (o) { return id + '/' + o.name; }));
+    }).catch(function () { return null; });
+    return cleanup.then(function () {
+      return sb.from('cases').delete().eq('id', id);
+    }).then(function (res) {
+      if (res && res.error) throw new Error(res.error.message);
+    });
+  };
+
+  LiveApi.prototype.listCaseFiles = function (caseId) {
+    return this.sb.from('case_files').select('*').eq('case_id', caseId)
+      .order('created_at', { ascending: true })
+      .then(function (res) {
+        if (res.error) {
+          // v1 스키마만 실행한 프로젝트 등에서 사건 파일 표가 없을 때 사건 전체가 안 열리지 않도록 한다.
+          toast('사건 파일을 불러오지 못했습니다. schema.sql을 다시 실행했는지 확인해 주세요.', 'err');
+          return [];
+        }
+        return res.data || [];
+      });
+  };
+
+  LiveApi.prototype.addCaseFile = function (row) {
+    return this.sb.from('case_files').insert(row).select('*').single().then(function (res) {
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    });
+  };
+
+  LiveApi.prototype.deleteCaseFile = function (file) {
+    var sb = this.sb;
+    if (!file) return Promise.resolve();
+    return sb.from('case_files').delete().eq('id', file.id).then(function (res) {
+      if (res.error) throw new Error(res.error.message);
+      if (!file.file_path) return null;
+      return sb.storage.from(FILE_BUCKET).remove([file.file_path]).then(function () {}, function () {});
+    });
+  };
+
+  LiveApi.prototype.uploadCaseFile = function (file, caseId) {
+    var ext = fileExt(file.name);
+    ext = ext === 'FILE' ? '' : ('.' + ext.toLowerCase());
+    var path = caseId + '/' + uid() + ext;
+    return this.sb.storage.from(FILE_BUCKET).upload(path, file, {
+      cacheControl: '3600', contentType: file.type || 'application/octet-stream', upsert: false
+    }).then(function (res) {
+      if (res.error) {
+        var m = String(res.error.message || '');
+        if (/Bucket not found/i.test(m)) throw new Error('사건 파일 저장소(case-files)가 없습니다. schema.sql을 다시 실행해 주세요.');
+        if (/policy|permission|row-level/i.test(m)) throw new Error('사건 파일은 운영자만 올릴 수 있습니다. schema.sql의 case-files 정책도 확인해 주세요.');
+        throw new Error(m);
+      }
+      return { path: path };
+    });
+  };
+
+  LiveApi.prototype.caseFileUrl = function (path) {
+    if (!path) return '';
+    if (/^(https?:|data:|blob:)/.test(path)) return path;
+    var res = this.sb.storage.from(FILE_BUCKET).getPublicUrl(path);
+    return (res && res.data && res.data.publicUrl) || '';
+  };
+
+  LiveApi.prototype.caseFileDownloadUrl = function (file) {
+    if (!file) return '';
+    var url = this.caseFileUrl(file.file_path);
+    if (!url) return '';
+    return url + (url.indexOf('?') === -1 ? '?' : '&') + 'download=' + encodeURIComponent(file.file_name || 'case-file');
+  };
+
   LiveApi.prototype.uploadImage = function (blob, caseId) {
     var ext = 'jpg';
     var path = caseId + '/' + uid() + '.' + ext;
@@ -827,6 +1046,7 @@
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'clues', filter: 'case_id=eq.' + caseId }, relay('clues'));
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'memos', filter: 'case_id=eq.' + caseId }, relay('memos'));
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'memo_comments', filter: 'case_id=eq.' + caseId }, relay('comments'));
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'case_files', filter: 'case_id=eq.' + caseId }, relay('files'));
     ch.subscribe(function (status) {
       setLiveState(status === 'SUBSCRIBED', status);
     });
@@ -891,7 +1111,7 @@
       banner.hidden = false;
       $('#demoBannerText').textContent = (String(CFG.supabaseUrl || '').trim() && !window.supabase)
         ? 'Supabase 스크립트를 불러오지 못해 데모 모드로 실행합니다. 기록은 이 브라우저에만 저장돼요.'
-        : '데모 모드로 실행 중입니다. 기록은 이 브라우저에만 저장되고, 동료 탐정과는 공유되지 않아요.';
+        : '데모 모드로 실행 중입니다. 기록은 이 브라우저에만 저장되고, 다른 참여자와는 공유되지 않아요.';
       $('#setupNow').textContent = '현재: 데모 모드 (config.js에 Supabase URL·anon key가 없습니다)';
       setLiveState(false);
     } else {
@@ -958,7 +1178,7 @@
 
   function enterApp(user) {
     S.user = user;
-    S.profile = { username: user.username || '', nickname: user.nickname || user.username || '탐정' };
+    S.profile = { username: user.username || '', nickname: user.nickname || user.username || '참여자' };
     if (S.api.ensureProfile) S.api.ensureProfile(Object.assign({ id: user.id }, S.profile));
     $('#authScreen').hidden = true;
     $('#appShell').hidden = false;
@@ -1001,7 +1221,8 @@
       S.api.listClues(caseId),
       S.api.listMemos(caseId),
       S.api.listComments(caseId),
-      S.api.listMembers(caseId)
+      S.api.listMembers(caseId),
+      S.api.listCaseFiles(caseId)
     ]).then(function (res) {
       S.clues = res[0] || [];
       S.memos = res[1] || [];
@@ -1012,8 +1233,10 @@
       });
       S.comments = byMemo;
       S.members = S.members.filter(function (m) { return m.case_id !== caseId; }).concat(res[3] || []);
+      S.caseFiles = res[4] || [];
       renderClues();
       renderMemos();
+      renderCaseDetail();
       renderCaseChrome();
       if (!silent) refreshCounts();
     }).catch(function (err) {
@@ -1022,11 +1245,22 @@
   }
 
   function refreshCounts() {
-    var counts = S.counts[S.activeCaseId] || { clues: 0, memos: 0 };
+    var counts = S.counts[S.activeCaseId] || { clues: 0, memos: 0, files: 0 };
     counts.clues = S.clues.length;
     counts.memos = S.memos.length;
+    counts.files = (S.caseFiles || []).length;
     S.counts[S.activeCaseId] = counts;
     renderCases();
+  }
+
+  function loadCaseFiles(caseId) {
+    if (!caseId) return Promise.resolve();
+    return S.api.listCaseFiles(caseId).then(function (rows) {
+      if (S.activeCaseId !== caseId) return;
+      S.caseFiles = rows || [];
+      renderCaseFiles();
+      renderCaseDetail();
+    }).catch(function () {});
   }
 
   function findCase(id) {
@@ -1051,7 +1285,7 @@
         onChange: onRealtime,
         onSync: function () { loadCaseData(id, true); }
       });
-      if (!opts.keepTab) setTab('clues');
+      if (!opts.keepTab) setTab(opts.tab || 'case');
       renderCaseChrome();
     });
   }
@@ -1092,7 +1326,7 @@
         renderMemos();
         refreshCounts();
         if (row.created_by !== S.user.id) {
-          toast('새 추론 · ' + (row.title || row.author_name || '동료'));
+          toast('새 추론 · ' + (row.title || row.author_name || '참여자'));
           flashCard('[data-memo="' + row.id + '"]');
         }
       } else if (type === 'UPDATE') {
@@ -1126,6 +1360,11 @@
         }
       }
     }
+
+    if (kind === 'files') {
+      loadCaseFiles(S.activeCaseId);
+      if (type === 'INSERT' && row.uploaded_by !== S.user.id) toast('새 사건 파일 · ' + (row.file_name || '사건 파일'));
+    }
   }
 
   function flashCard(sel) {
@@ -1147,17 +1386,17 @@
       rows = rows.filter(function (c) { return c.owner_id === S.user.id; });
     }
     $('#casesSub').textContent = S.filter === 'mine'
-      ? '내가 만든 사건만 모아 봅니다.'
+      ? '내가 운영 중인 사건만 모아 봅니다.'
       : '참여 중인 사건 ' + S.cases.length + '건.';
 
     if (!rows.length) {
       list.innerHTML = '';
       empty.hidden = false;
       var isMine = S.filter === 'mine';
-      $('#casesEmptyTitle').textContent = isMine ? '내가 만든 사건이 없습니다' : '아직 사건 파일이 없습니다';
+      $('#casesEmptyTitle').textContent = isMine ? '운영 중인 사건이 없습니다' : '아직 등록된 사건이 없습니다';
       $('#casesEmptyText').textContent = isMine
-        ? '새 사건을 열면 초대 코드가 생기고, 동료 탐정을 부를 수 있어요.'
-        : '첫 사건을 만들거나, 동료에게 받은 초대 코드로 참여해 보세요.';
+        ? '새 사건을 등록하면 초대 코드가 생기고, 참여자를 부를 수 있습니다.'
+        : '운영자에게 받은 초대 코드로 참여하거나, 새 사건을 직접 등록해 보세요.';
       return;
     }
     empty.hidden = true;
@@ -1165,9 +1404,9 @@
     list.innerHTML = rows.map(function (c) {
       var isOwner = c.owner_id === S.user.id;
       var members = S.members.filter(function (m) { return m.case_id === c.id; });
-      var count = S.counts[c.id] || { clues: 0, memos: 0 };
+      var count = S.counts[c.id] || { clues: 0, memos: 0, files: 0 };
       var avatars = members.slice(0, 3).map(function (m) {
-        var nm = m.nickname || (S.profiles[m.user_id] && S.profiles[m.user_id].nickname) || '탐정';
+        var nm = m.nickname || (S.profiles[m.user_id] && S.profiles[m.user_id].nickname) || '참여자';
         return '<span class="avatar" title="' + esc(nm) + '">' + esc(initialOf(nm)) + '</span>';
       }).join('');
       var more = members.length > 3 ? '<span class="avatar" title="외 ' + (members.length - 3) + '명">+' + (members.length - 3) + '</span>' : '';
@@ -1175,14 +1414,15 @@
         '<div class="case-card" role="button" tabindex="0" data-act="open-case-detail" data-id="' + esc(c.id) + '" aria-label="' + esc(c.title) + ' 사건 열기">' +
           '<div class="cc-top">' +
             '<span class="cc-no">CASE FILE · ' + caseNumber(c.id) + '</span>' +
-            '<span class="cc-role' + (isOwner ? ' is-owner' : '') + '">' + (isOwner ? '내가 만든 사건' : '참여 중') + '</span>' +
+            '<span class="cc-role' + (isOwner ? ' is-owner' : '') + '">' + (isOwner ? '운영자' : '참여자') + '</span>' +
           '</div>' +
           '<h3>' + esc(c.title) + '</h3>' +
           '<p class="cc-desc">' + esc(c.description || '설명이 아직 없습니다.') + '</p>' +
           '<div class="cc-stats">' +
+            '<span>사건 파일 <b>' + (count.files || 0) + '</b></span>' +
             '<span>단서 <b>' + count.clues + '</b></span>' +
             '<span>추론 <b>' + count.memos + '</b></span>' +
-            '<span>탐정 <b>' + members.length + '</b></span>' +
+            '<span>참여자 <b>' + members.length + '</b></span>' +
           '</div>' +
           '<div class="cc-foot">' +
             '<span class="cc-invite">초대 <b>' + esc(c.invite_code || '—') + '</b></span>' +
@@ -1209,17 +1449,20 @@
       var meta = $('#' + key + 'CaseMeta');
       if (!meta) return;
       if (!inCase) {
-        meta.innerHTML = '<span class="chip">사건 탭에서 사건을 먼저 골라 주세요.</span>';
+        meta.innerHTML = '<span class="chip">사건 보관함에서 사건을 먼저 골라 주세요.</span>';
       } else {
         var stack = members.slice(0, 5).map(function (m) {
-          var nm = m.nickname || '탐정';
+          var nm = m.nickname || '참여자';
           return '<span class="avatar" title="' + esc(nm) + '">' + esc(initialOf(nm)) + '</span>';
         }).join('');
+        var amOwner = !!S.user && c.owner_id === S.user.id;
         meta.innerHTML =
+          '<span class="role-badge' + (amOwner ? ' is-gm' : '') + '">' + (amOwner ? '운영자 · GM' : '참여자') + '</span>' +
           '<span class="invite-chip">초대 ' + esc(c.invite_code || '—') +
             '<button type="button" data-act="copy-invite" data-code="' + esc(c.invite_code || '') + '" aria-label="초대 코드 복사">' +
             '<svg class="ic"><use href="#i-copy"></use></svg></button></span>' +
-          '<span class="chip"><span class="member-stack">' + stack + '</span> 탐정 ' + members.length + '명</span>' +
+          '<button type="button" class="chip chip-btn" data-act="open-case-detail" data-id="' + esc(c.id) + '"><svg class="ic"><use href="#i-folder"></use></svg>사건 개요</button>' +
+          '<span class="chip"><span class="member-stack">' + stack + '</span> 참여자 ' + members.length + '명</span>' +
           '<span class="chip"><svg class="ic"><use href="#i-clue"></use></svg>단서 ' + S.clues.length + '</span>' +
           '<span class="chip"><svg class="ic"><use href="#i-memo"></use></svg>추론 ' + S.memos.length + '</span>';
       }
@@ -1237,6 +1480,168 @@
     if (composer) composer.hidden = !inCase;
     $('#clueCaseHead').style.opacity = inCase ? '1' : '.75';
     $('#memoCaseHead').style.opacity = inCase ? '1' : '.75';
+  }
+
+  /* ============================================================
+     rendering — case briefing & case files
+     ============================================================ */
+  function isOperator() {
+    var c = activeCase();
+    return !!(c && S.user && c.owner_id === S.user.id);
+  }
+
+  function findCaseFile(id) {
+    for (var i = 0; i < S.caseFiles.length; i++) if (S.caseFiles[i].id === id) return S.caseFiles[i];
+    return null;
+  }
+
+  function caseFileUrl(f) { return f ? S.api.caseFileUrl(f.file_path) : ''; }
+  function caseFileDownloadUrl(f) { return f ? S.api.caseFileDownloadUrl(f) : ''; }
+
+  function renderCaseDetail() {
+    var c = activeCase();
+    if (!c || !$('#viewCase')) return;
+    var op = isOperator();
+    var members = S.members.filter(function (m) { return m.case_id === c.id; });
+
+    $('#caseDetailNo').textContent = 'CASE FILE · ' + caseNumber(c.id);
+    $('#caseDetailTitle').textContent = c.title;
+    $('#caseDetailDesc').textContent = c.description || '아직 사건 소개가 없습니다.';
+
+    var role = $('#caseDetailRole');
+    role.hidden = false;
+    role.className = 'role-badge' + (op ? ' is-gm' : '');
+    role.textContent = op ? '운영자 · GM' : '참여자';
+
+    $('#caseDetailMeta').innerHTML =
+      '<span class="invite-chip">초대 ' + esc(c.invite_code || '—') +
+        '<button type="button" data-act="copy-invite" data-code="' + esc(c.invite_code || '') + '" aria-label="초대 코드 복사">' +
+        '<svg class="ic"><use href="#i-copy"></use></svg></button></span>' +
+      '<span class="chip"><svg class="ic"><use href="#i-users"></use></svg>참여자 ' + members.length + '명</span>' +
+      '<span class="chip"><svg class="ic"><use href="#i-file"></use></svg>사건 파일 ' + S.caseFiles.length + '개</span>' +
+      '<span class="chip"><svg class="ic"><use href="#i-clue"></use></svg>단서 ' + S.clues.length + '</span>' +
+      '<span class="chip"><svg class="ic"><use href="#i-memo"></use></svg>추론 ' + S.memos.length + '</span>';
+
+    $('#caseEditBtn').hidden = !op;
+    $('#caseDeleteBtn').hidden = !op;
+    $('#caseFileAddBtn').hidden = !op;
+    $('#filesHint').textContent = op
+      ? '이미지·PDF·문서 브리핑 자료를 올리면 참여자들이 함께 열람·다운로드합니다 · 파일당 20MB'
+      : '운영자가 등록한 사건 자료입니다. 눌러서 열람하거나 다운로드할 수 있습니다.';
+
+    renderCaseFiles();
+    renderCaseMembers(members, c);
+  }
+
+  function renderCaseFiles() {
+    var wrap = $('#caseFilesList');
+    var empty = $('#caseFilesEmpty');
+    if (!wrap || !empty) return;
+    var list = S.caseFiles || [];
+    var op = isOperator();
+
+    if (!list.length) {
+      wrap.innerHTML = '';
+      empty.hidden = false;
+      var h = empty.querySelector('h3');
+      if (h) h.textContent = '아직 사건 파일이 없습니다';
+      $('#caseFilesEmptyText').textContent = op
+        ? '브리핑 이미지나 PDF를 올리면 참여자들이 사건을 열 때 함께 봅니다.'
+        : '운영자가 사건 파일을 등록하면 여기에 표시됩니다.';
+      $('#caseFilesEmptyActions').hidden = !op;
+      return;
+    }
+    empty.hidden = true;
+
+    wrap.innerHTML = list.map(function (f) {
+      var kind = fileKind(f);
+      var url = caseFileUrl(f);
+      var thumb;
+      if (kind === 'image' && url) {
+        thumb = '<img src="' + esc(url) + '" alt="' + esc(f.file_name || '사건 파일') + '" loading="lazy" />';
+      } else {
+        thumb = '<div class="file-icon' + (kind === 'pdf' ? ' is-pdf' : kind === 'doc' ? ' is-doc' : '') + '">' +
+          '<svg class="ic"><use href="#i-file"></use></svg><span>' + esc(fileExt(f.file_name)) + '</span></div>';
+      }
+      var meta = [fileExt(f.file_name), fmtBytes(f.file_size), fmtDate(f.created_at)].filter(Boolean).join(' · ');
+      return '<article class="file-card" data-file="' + esc(f.id) + '">' +
+        '<button type="button" class="file-thumb" data-act="open-file" data-file="' + esc(f.id) + '" aria-label="' + esc(f.file_name || '사건 파일') + ' 열람">' +
+          thumb +
+          '<span class="file-open-hint">' + (kind === 'image' ? '확대' : '열람') + '</span>' +
+        '</button>' +
+        '<div class="file-info">' +
+          '<b title="' + esc(f.file_name || '') + '">' + esc(f.file_name || '사건 파일') + '</b>' +
+          '<span>' + esc(meta) + '</span>' +
+        '</div>' +
+        '<div class="file-actions">' +
+          '<button type="button" class="file-act" data-act="download-file" data-file="' + esc(f.id) + '">' +
+            '<svg class="ic"><use href="#i-install"></use></svg>다운로드</button>' +
+          (op ? '<button type="button" class="file-act is-danger" data-act="delete-file" data-file="' + esc(f.id) + '" aria-label="사건 파일 삭제">' +
+            '<svg class="ic"><use href="#i-trash"></use></svg></button>' : '') +
+        '</div>' +
+      '</article>';
+    }).join('');
+  }
+
+  function renderCaseMembers(members, c) {
+    var list = $('#caseMemberList');
+    if (!list) return;
+    $('#caseMemberCount').textContent = members.length + '명';
+    list.innerHTML = members.map(function (m) {
+      var nm = m.nickname || (S.profiles[m.user_id] && S.profiles[m.user_id].nickname) || '참여자';
+      var isOwner = (c && m.user_id === c.owner_id) || m.role === 'owner';
+      var me = S.user && m.user_id === S.user.id;
+      return '<li class="member-row">' +
+        '<span class="avatar">' + esc(initialOf(nm)) + '</span>' +
+        '<span class="mr-name"><b>' + esc(nm) + (me ? ' <i class="me-tag">나</i>' : '') + '</b>' +
+          '<span>@' + esc(m.username || 'member') + '</span></span>' +
+        '<span class="role-badge' + (isOwner ? ' is-gm' : '') + '">' + (isOwner ? '운영자' : '참여자') + '</span>' +
+      '</li>';
+    }).join('');
+  }
+
+  function openCaseFile(f) {
+    if (!f) return;
+    var kind = fileKind(f);
+    var url = caseFileUrl(f);
+    if (!url) { toast('파일 주소를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.', 'err'); return; }
+    if (kind === 'image') { openImageLightbox(url, f.file_name || '사건 파일'); return; }
+
+    var dl = caseFileDownloadUrl(f);
+    $('#fileViewTitle').textContent = f.file_name || '사건 파일';
+    $('#fileViewOpen').href = url;
+    $('#fileViewDownload').href = dl || url;
+    $('#fileViewDownload').setAttribute('download', f.file_name || 'case-file');
+    var frame = $('#fileViewFrame');
+    var doc = $('#fileViewDoc');
+    if (kind === 'pdf') {
+      frame.hidden = false;
+      frame.src = url;
+      doc.hidden = true;
+      $('#fileViewFallback').hidden = false;
+    } else {
+      frame.hidden = true;
+      frame.removeAttribute('src');
+      doc.hidden = false;
+      $('#fileViewFallback').hidden = true;
+      $('#fileViewDocName').textContent = f.file_name || '사건 파일';
+      $('#fileViewDocMeta').textContent = [fileExt(f.file_name), fmtBytes(f.file_size), fmtDate(f.created_at)].filter(Boolean).join(' · ');
+    }
+    openModal('modalFileView');
+  }
+
+  function downloadCaseFile(f) {
+    if (!f) return;
+    var url = caseFileDownloadUrl(f) || caseFileUrl(f);
+    if (!url) { toast('파일 주소를 불러오지 못했습니다.', 'err'); return; }
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = f.file_name || 'case-file';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   /* ============================================================
@@ -1270,7 +1675,7 @@
       wrap.innerHTML = '';
       empty.hidden = false;
       $('#cluesEmptyTitle').textContent = '아직 사건을 고르지 않았습니다';
-      $('#cluesEmptyText').textContent = '사건 탭에서 참여 중인 사건을 열면 그 사건의 단서 보드가 나타납니다.';
+      $('#cluesEmptyText').textContent = '사건 보관함에서 사건을 열면 그 사건의 단서 보드가 나타납니다.';
       $('#clueCount').textContent = '';
       $('#clueEmptyAddBtn').hidden = true;
       var noCaseSwitch = $('#clueEmptySwitchBtn');
@@ -1300,7 +1705,7 @@
         $('#clueEmptySwitchBtn').hidden = true;
       } else {
         $('#cluesEmptyTitle').textContent = '첫 단서를 기록해 보세요';
-        $('#cluesEmptyText').textContent = '사진과 발견 장소, 중요도를 남기면 동료들이 같은 그림을 그릴 수 있어요.';
+        $('#cluesEmptyText').textContent = '사진·발견 장소·중요도를 남기면 참여자들이 같은 그림을 그릴 수 있어요.';
         $('#clueEmptyAddBtn').hidden = false;
         var otherCaseBtn = $('#clueEmptySwitchBtn');
         otherCaseBtn.hidden = false;
@@ -1331,7 +1736,7 @@
             '<div class="clue-meta">' +
               (cl.found_at ? '<span><svg class="ic"><use href="#i-clock"></use></svg>' + fmtDateTime(cl.found_at) + '</span>' : '') +
               (cl.found_place ? '<span><svg class="ic"><use href="#i-pin"></use></svg>' + esc(cl.found_place) + '</span>' : '') +
-              '<span class="clue-author">' + esc(cl.author_name || '탐정') + '</span>' +
+              '<span class="clue-author">' + esc(cl.author_name || '참여자') + '</span>' +
             '</div>' +
           '</div>' +
         '</article>';
@@ -1358,7 +1763,7 @@
       (cl.description ? '<p class="cv-desc">' + esc(cl.description) + '</p>' : '') +
       (tags ? '<div class="cv-tags">' + tags + '</div>' : '') +
       '<div class="cv-foot">' +
-        '<span class="cv-by">기록 <b>' + esc(cl.author_name || '탐정') + '</b> · ' + fmtDateTime(cl.created_at) + '</span>' +
+        '<span class="cv-by">기록 <b>' + esc(cl.author_name || '참여자') + '</b> · ' + fmtDateTime(cl.created_at) + '</span>' +
         '<span style="display:flex;gap:8px;flex-wrap:wrap">' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="memo-from-clue" data-clue="' + esc(cl.id) + '">' +
             '<svg class="ic"><use href="#i-memo"></use></svg>이 단서로 추론</button>' +
@@ -1384,7 +1789,7 @@
       wrap.innerHTML = '';
       empty.hidden = false;
       empty.querySelector('h3').textContent = '아직 사건을 고르지 않았습니다';
-      empty.querySelector('p').textContent = '사건 탭에서 사건을 열면 추론 보드가 나타납니다.';
+      empty.querySelector('p').textContent = '사건 보관함에서 사건을 열면 추론 보드가 나타납니다.';
       var btn = $('#memoEmptyBtn');
       if (btn) { btn.textContent = '사건 목록으로'; btn.setAttribute('data-act', 'switch-case'); }
       return;
@@ -1396,7 +1801,7 @@
       wrap.innerHTML = '';
       empty.hidden = false;
       empty.querySelector('h3').textContent = '아직 추론이 없습니다';
-      empty.querySelector('p').textContent = '첫 번째 가설을 남겨 보세요. 동료들의 의견이 여기에 이어집니다.';
+      empty.querySelector('p').textContent = '첫 번째 가설을 남겨 보세요. 참여자들의 의견이 여기에 이어집니다.';
       var b2 = $('#memoEmptyBtn');
       if (b2) { b2.textContent = '추론 쓰기'; b2.setAttribute('data-act', 'focus-memo'); }
       return;
@@ -1412,8 +1817,8 @@
       return '' +
         '<article class="memo" data-memo="' + esc(m.id) + '">' +
           '<div class="memo-head">' +
-            '<span class="avatar">' + esc(initialOf(m.author_name || '탐정')) + '</span>' +
-            '<div class="memo-who"><b>' + esc(m.author_name || '탐정') + '</b><time datetime="' + esc(m.created_at) + '">' + fmtDateTime(m.created_at) + ' · ' + relTime(m.created_at) + '</time></div>' +
+            '<span class="avatar">' + esc(initialOf(m.author_name || '참여자')) + '</span>' +
+            '<div class="memo-who"><b>' + esc(m.author_name || '참여자') + '</b><time datetime="' + esc(m.created_at) + '">' + fmtDateTime(m.created_at) + ' · ' + relTime(m.created_at) + '</time></div>' +
             '<div class="memo-actions">' +
               (canManage(m) ? '<button type="button" data-act="delete-memo" data-memo="' + esc(m.id) + '" aria-label="추론 삭제"><svg class="ic"><use href="#i-trash"></use></svg></button>' : '') +
             '</div>' +
@@ -1431,8 +1836,8 @@
     var list = S.comments[memoId] || [];
     var items = list.map(function (cm) {
       return '<div class="comment" data-comment="' + esc(cm.id) + '">' +
-        '<span class="avatar">' + esc(initialOf(cm.author_name || '탐정')) + '</span>' +
-        '<div class="comment-main"><b>' + esc(cm.author_name || '탐정') + '</b>' +
+        '<span class="avatar">' + esc(initialOf(cm.author_name || '참여자')) + '</span>' +
+        '<div class="comment-main"><b>' + esc(cm.author_name || '참여자') + '</b>' +
         '<time datetime="' + esc(cm.created_at) + '">' + relTime(cm.created_at) + '</time>' +
         '<p>' + esc(cm.body) + '</p></div></div>';
     }).join('');
@@ -1472,11 +1877,14 @@
      tabs & navigation
      ============================================================ */
   function setTab(tab) {
+    if (tab === 'case' && !activeCase()) tab = 'cases';
     S.tab = tab;
     $$('.view').forEach(function (v) { v.hidden = v.getAttribute('data-view') !== tab; });
-    $$('.tab').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-tab') === tab); });
-    $$('.tabbar-btn').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-tab') === tab); });
+    var tabKey = tab === 'case' ? 'cases' : tab;
+    $$('.tab').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-tab') === tabKey); });
+    $$('.tabbar-btn').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-tab') === tabKey); });
     if (tab === 'cases') renderCases();
+    if (tab === 'case') { renderCaseDetail(); renderCaseChrome(); }
     if (tab === 'clues') { renderClues(); renderCaseChrome(); }
     if (tab === 'memos') { renderMemos(); renderCaseChrome(); }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1502,6 +1910,10 @@
   function closeModal(m) {
     if (!m) return;
     m.hidden = true;
+    if (m.id === 'modalFileView') {
+      var fr = $('#fileViewFrame');
+      if (fr) fr.removeAttribute('src');
+    }
     if (!$$('.modal:not([hidden])').length && $('#lightbox').hidden) {
       document.body.style.overflow = '';
     }
@@ -1602,6 +2014,82 @@
   }
 
   /* ============================================================
+     case files — upload helpers
+     ============================================================ */
+  function renderPendingCaseFiles() {
+    var list = $('#caseFilesPicked');
+    if (!list) return;
+    list.innerHTML = (S.pendingCaseFiles || []).map(function (item, i) {
+      return '<li>' +
+        '<svg class="ic"><use href="#i-file"></use></svg>' +
+        '<b>' + esc(item.name) + '</b>' +
+        '<span>' + esc(fmtBytes(item.size)) + '</span>' +
+        '<button type="button" data-act="remove-pending-file" data-index="' + i + '" aria-label="파일 빼기"><svg class="ic"><use href="#i-close"></use></svg></button>' +
+      '</li>';
+    }).join('');
+  }
+
+  function addPendingCaseFiles(files) {
+    files = Array.prototype.slice.call(files || []);
+    var errors = [];
+    files.forEach(function (file) {
+      var bad = checkFile(file);
+      if (bad) { errors.push(bad); return; }
+      var dup = (S.pendingCaseFiles || []).some(function (x) { return x.name === file.name && x.size === file.size; });
+      if (!dup) S.pendingCaseFiles.push({ name: file.name, size: file.size, type: file.type, file: file });
+    });
+    renderPendingCaseFiles();
+    if (errors.length) toast(errors[0], 'err');
+  }
+
+  function clearPendingCaseFiles() {
+    S.pendingCaseFiles = [];
+    renderPendingCaseFiles();
+    var input = $('#caseFileInputNew');
+    if (input) input.value = '';
+  }
+
+  function uploadCaseFiles(caseId, files) {
+    var result = { ok: 0, failed: 0, error: '' };
+    return files.reduce(function (chain, file) {
+      return chain.then(function () {
+        var bad = checkFile(file);
+        if (bad) { result.failed++; result.error = bad; return; }
+        return S.api.uploadCaseFile(file, caseId).then(function (res) {
+          return S.api.addCaseFile({
+            case_id: caseId, file_path: res.path, file_name: file.name,
+            mime_type: file.type || '', file_size: file.size, uploaded_by: S.user.id
+          }).then(function () { result.ok++; });
+        }).catch(function (err) {
+          result.failed++;
+          result.error = err && err.message ? err.message : '업로드하지 못했습니다.';
+        });
+      });
+    }, Promise.resolve()).then(function () { return result; });
+  }
+
+  function handleCaseFilesChosen(fileList) {
+    var c = activeCase();
+    if (!c) return;
+    if (!isOperator()) { toast('사건 파일은 운영자만 등록할 수 있습니다.', 'err'); return; }
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    var btn = $('#caseFileAddBtn');
+    setBusy(btn, true);
+    uploadCaseFiles(c.id, files).then(function (r) {
+      if (r.ok) toast('사건 파일 ' + r.ok + '개를 등록했습니다');
+      if (r.failed) toast('파일 ' + r.failed + '개를 올리지 못했습니다. ' + r.error, 'err');
+      return loadCaseFiles(c.id).then(function () { return loadCases(); });
+    }).catch(function (err) {
+      toast(err.message || '사건 파일을 등록하지 못했습니다.', 'err');
+    }).then(function () {
+      setBusy(btn, false);
+      var input = $('#caseFileInput');
+      if (input) input.value = '';
+    });
+  }
+
+  /* ============================================================
      forms
      ============================================================ */
   function bindForms() {
@@ -1613,13 +2101,40 @@
       if (!title) { showFormError('caseError', '사건 이름을 입력해 주세요.'); return; }
       var btn = e.target.querySelector('button[type=submit]');
       setBusy(btn, true);
+      var pending = (S.pendingCaseFiles || []).map(function (x) { return x.file; });
       S.api.createCase({ title: title, description: desc }).then(function (row) {
+        return uploadCaseFiles(row.id, pending).then(function (r) { return { row: row, r: r }; });
+      }).then(function (x) {
         closeModal($('#modalCase'));
         e.target.reset();
-        toast('새 사건 파일을 열었습니다');
-        return loadCases().then(function () { return selectCase(row.id); });
+        clearPendingCaseFiles();
+        if (x.r.failed) toast('파일 ' + x.r.failed + '개를 올리지 못했습니다. ' + x.r.error, 'err');
+        else toast(x.r.ok ? '사건과 사건 파일 ' + x.r.ok + '개를 등록했습니다' : '새 사건을 등록했습니다');
+        return loadCases().then(function () { return selectCase(x.row.id); });
       }).catch(function (err) {
-        showFormError('caseError', err.message || '사건을 만들지 못했습니다.');
+        showFormError('caseError', err.message || '사건을 등록하지 못했습니다.');
+      }).then(function () { setBusy(btn, false); });
+    });
+
+    $('#formCaseEdit').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var c = activeCase();
+      if (!c || !isOperator()) return;
+      var title = $('#caseEditTitle').value.trim();
+      var desc = $('#caseEditDesc').value.trim();
+      showFormError('caseEditError', '');
+      if (!title) { showFormError('caseEditError', '사건 이름을 입력해 주세요.'); return; }
+      var btn = e.target.querySelector('button[type=submit]');
+      setBusy(btn, true);
+      S.api.updateCase(c.id, { title: title, description: desc }).then(function (row) {
+        S.cases = S.cases.map(function (x) { return x.id === row.id ? row : x; });
+        closeModal($('#modalCaseEdit'));
+        renderCases();
+        renderCaseDetail();
+        renderCaseChrome();
+        toast('사건 정보를 수정했습니다');
+      }).catch(function (err) {
+        showFormError('caseEditError', err.message || '사건 정보를 수정하지 못했습니다.');
       }).then(function () { setBusy(btn, false); });
     });
 
@@ -1685,7 +2200,7 @@
       resetClueForm();
       renderClues();
       refreshCounts();
-      toast('단서를 보관했습니다');
+      toast('단서를 기록했습니다');
       flashCard('[data-clue="' + row.id + '"]');
     }).catch(function (err) {
       showFormError('clueError', err.message || '단서를 저장하지 못했습니다.');
@@ -1767,18 +2282,25 @@
   /* ============================================================
      lightbox
      ============================================================ */
-  function openLightbox(clue) {
-    if (!clue) return;
-    var url = clueImage(clue);
+  function openImageLightbox(url, caption, fileName) {
     if (!url) return;
     $('#lightboxImg').src = url;
     $('#lightboxImg').classList.remove('is-zoomed');
-    $('#lightboxCap').textContent = (clue.title || '단서 사진') + (clue.found_place ? ' · ' + clue.found_place : '');
+    $('#lightboxCap').textContent = caption || '사진';
     var dl = $('#downloadBtn');
     dl.href = url;
-    dl.setAttribute('download', (clue.title || 'clue') + '.jpg');
+    if (fileName) dl.setAttribute('download', fileName); else dl.removeAttribute('download');
     $('#lightbox').hidden = false;
     document.body.style.overflow = 'hidden';
+  }
+
+  function openLightbox(clue) {
+    if (!clue) return;
+    openImageLightbox(
+      clueImage(clue),
+      (clue.title || '단서 사진') + (clue.found_place ? ' · ' + clue.found_place : ''),
+      (clue.title || 'clue') + '.jpg'
+    );
   }
 
   /* ============================================================
@@ -1810,7 +2332,7 @@
         (S.mode === 'demo'
           ? '<button type="button" class="settings-row" data-act="reset-demo">' +
               '<svg class="ic"><use href="#i-image"></use></svg>' +
-              '<span class="sr-main"><b>데모 데이터 초기화</b><span>예시 사건과 단서를 처음 상태로 되돌립니다</span></span>' +
+              '<span class="sr-main"><b>데모 데이터 초기화</b><span>이 브라우저의 사건·파일을 지우고 처음 상태로 되돌립니다</span></span>' +
               '<span class="arrow">›</span>' +
             '</button>'
           : '') +
@@ -1820,7 +2342,7 @@
           '<span class="arrow">›</span>' +
         '</button>' +
       '</div>' +
-      '<p class="setup-now">' + esc(CFG.appName) + ' · ' + (S.mode === 'live' ? 'Supabase' : 'Local demo') + ' · v1.0</p>';
+      '<p class="setup-now">' + esc(CFG.appName) + ' · ' + (S.mode === 'live' ? 'Supabase' : 'Local demo') + ' · v2.0</p>';
     $('#settingsBody').innerHTML = html;
   }
 
@@ -1832,6 +2354,8 @@
     S.clues = [];
     S.memos = [];
     S.comments = {};
+    S.caseFiles = [];
+    S.pendingCaseFiles = [];
     S.activeCaseId = null;
     closeAll();
     showAuth();
@@ -1879,7 +2403,7 @@
         return;
       }
       var act = actEl.getAttribute('data-act');
-      var id = actEl.getAttribute('data-id') || actEl.getAttribute('data-clue') || actEl.getAttribute('data-memo');
+      var id = actEl.getAttribute('data-id') || actEl.getAttribute('data-clue') || actEl.getAttribute('data-memo') || actEl.getAttribute('data-file');
 
       if (e.target.closest('.cc-copy')) e.stopPropagation();
 
@@ -1887,6 +2411,7 @@
         case 'open-case':
           showFormError('caseError', '');
           $('#formCase').reset();
+          clearPendingCaseFiles();
           openModal('modalCase');
           break;
         case 'open-join':
@@ -1909,8 +2434,84 @@
           openModal('modalSetup');
           break;
         case 'open-case-detail':
-          selectCase(id).catch(function (err) { toast(err.message || '사건을 열지 못했습니다.', 'err'); });
+          if (S.activeCaseId === id) { renderCaseDetail(); setTab('case'); }
+          else selectCase(id).catch(function (err) { toast(err.message || '사건을 열지 못했습니다.', 'err'); });
           break;
+        case 'goto-clues':
+          if (!activeCase()) { setTab('cases'); return; }
+          setTab('clues');
+          break;
+        case 'goto-memos':
+          if (!activeCase()) { setTab('cases'); return; }
+          setTab('memos');
+          break;
+        case 'edit-case': {
+          var ec = activeCase();
+          if (!ec || !isOperator()) return;
+          showFormError('caseEditError', '');
+          $('#caseEditTitle').value = ec.title || '';
+          $('#caseEditDesc').value = ec.description || '';
+          openModal('modalCaseEdit');
+          break;
+        }
+        case 'delete-case': {
+          var dc = activeCase();
+          if (!dc) return;
+          if (!isOperator()) { toast('사건 관리는 운영자만 할 수 있습니다.', 'err'); return; }
+          confirmDelete('“' + dc.title + '” 사건을 삭제할까요? 사건 파일·단서·추론이 모두 사라지고 되돌릴 수 없습니다.', function () {
+            S.api.deleteCase(dc.id).then(function () {
+              if (S.unsub) { S.unsub(); S.unsub = null; }
+              S.cases = S.cases.filter(function (x) { return x.id !== dc.id; });
+              S.activeCaseId = null;
+              S.caseFiles = [];
+              S.clues = [];
+              S.memos = [];
+              S.comments = {};
+              try { localStorage.removeItem(ACTIVE_KEY); } catch (e) {}
+              closeAll();
+              renderCases();
+              renderCaseChrome();
+              setTab('cases');
+              toast('사건을 삭제했습니다');
+            }).catch(function (err) { toast(err.message || '사건을 삭제하지 못했습니다.', 'err'); });
+          });
+          break;
+        }
+        case 'add-case-files':
+          if (!activeCase()) return;
+          if (!isOperator()) { toast('사건 파일은 운영자만 등록할 수 있습니다.', 'err'); return; }
+          $('#caseFileInput').click();
+          break;
+        case 'open-file': {
+          var of = findCaseFile(id);
+          if (of) openCaseFile(of);
+          break;
+        }
+        case 'download-file': {
+          var df = findCaseFile(id);
+          if (df) downloadCaseFile(df);
+          break;
+        }
+        case 'delete-file': {
+          var delF = findCaseFile(id);
+          if (!delF) return;
+          if (!isOperator()) { toast('사건 파일은 운영자만 삭제할 수 있습니다.', 'err'); return; }
+          confirmDelete('“' + (delF.file_name || '사건 파일') + '”을(를) 사건에서 삭제할까요? 참여자의 화면에서도 사라지며 되돌릴 수 없습니다.', function () {
+            S.api.deleteCaseFile(delF).then(function () {
+              S.caseFiles = S.caseFiles.filter(function (x) { return x.id !== delF.id; });
+              renderCaseFiles();
+              renderCaseDetail();
+              refreshCounts();
+              toast('사건 파일을 삭제했습니다');
+            }).catch(function (err) { toast(err.message || '파일을 삭제하지 못했습니다.', 'err'); });
+          });
+          break;
+        }
+        case 'remove-pending-file': {
+          var idx = Number(actEl.getAttribute('data-index'));
+          if (!isNaN(idx)) { S.pendingCaseFiles.splice(idx, 1); renderPendingCaseFiles(); }
+          break;
+        }
         case 'switch-case':
           setTab('cases');
           break;
@@ -2097,6 +2698,36 @@
       clearBtn.addEventListener('click', function (e) { e.stopPropagation(); clearPendingImage(); });
     }
 
+    // 사건 파일 선택 — 사건 개요
+    var caseFileInput = $('#caseFileInput');
+    if (caseFileInput) {
+      caseFileInput.addEventListener('change', function () {
+        if (caseFileInput.files && caseFileInput.files.length) handleCaseFilesChosen(caseFileInput.files);
+      });
+    }
+
+    // 사건 파일 선택 — 새 사건 등록 모달
+    var fileDrop = $('#caseFilesDrop');
+    var newFileInput = $('#caseFileInputNew');
+    if (fileDrop && newFileInput) {
+      fileDrop.addEventListener('click', function (e) {
+        if (e.target === newFileInput) return;
+        newFileInput.click();
+      });
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        fileDrop.addEventListener(ev, function (e) { e.preventDefault(); fileDrop.classList.add('is-over'); });
+      });
+      ['dragleave', 'drop'].forEach(function (ev) {
+        fileDrop.addEventListener(ev, function (e) { e.preventDefault(); fileDrop.classList.remove('is-over'); });
+      });
+      fileDrop.addEventListener('drop', function (e) {
+        if (e.dataTransfer && e.dataTransfer.files) addPendingCaseFiles(e.dataTransfer.files);
+      });
+      newFileInput.addEventListener('change', function () {
+        if (newFileInput.files && newFileInput.files.length) addPendingCaseFiles(newFileInput.files);
+      });
+    }
+
     $('#confirmOk').addEventListener('click', function () {
       var fn = S.confirmAction;
       S.confirmAction = null;
@@ -2153,10 +2784,10 @@
     if (!el) return;
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var lines = [
-      '획득한 단서를 한 곳에 모으세요.',
-      '모두의 추론이 실시간으로 쌓입니다.',
-      '어디서 열어도 같은 수첩.',
-      '사건은 기록되는 순간 선명해집니다.'
+      '운영자가 사건 파일을 열면, 모두의 추리가 시작됩니다.',
+      '플레이어가 찾은 단서가 한곳에 쌓입니다.',
+      '테이블의 추리가 실시간으로 이어집니다.',
+      '어디서 열어도 같은 사건 수첩.'
     ];
     if (reduce) { el.textContent = lines[0]; return; }
     var li = 0, ci = 0, deleting = false;

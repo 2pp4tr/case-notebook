@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>사건 수첩 · Case Notebook</title>
-<meta name="description" content="함께 모으는 단서, 함께 쌓는 추론. 팀을 위한 사건 수첩." />
+<meta name="description" content="TRPG 사건 파일과 브리핑 자료, 함께 모으는 단서와 추론. 팀을 위한 사건 수첩." />
 <meta name="theme-color" content="#0b0c0f" />
 <meta name="color-scheme" content="dark" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -41,6 +41,8 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2L18.5 7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m15.4 15.4 4.6 4.6M8 10.8h5.6M10.8 8v5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
   <symbol id="i-install" viewBox="0 0 24 24"><path d="M12 4v10M8 10.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19.5h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.5h7.2L18 8.3v12.2H6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.2 3.5v4.8H18M9 12.6h6M9 16h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5M10 6.5 4.5 12 10 17.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-offline" viewBox="0 0 24 24"><path d="M3 3l18 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M5.5 9.5A10 10 0 0 1 12 7c2.4 0 4.7.6 6.7 1.7M8.5 13.2A6 6 0 0 1 12 12c1.2 0 2.4.3 3.5.9M11 17a1.6 1.6 0 1 0 2 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
   <symbol id="i-seal" viewBox="0 0 24 24"><path d="m12 3.2 2.2 2 3-.3 1.1 2.8 2.6 1.5-.8 2.9.8 2.9-2.6 1.5-1.1 2.8-3-.3-2.2 2-2.2-2-3 .3-1.1-2.8-2.6-1.5.8-2.9-.8-2.9 2.6-1.5L7.8 4.9l3 .3z" fill="currentColor" opacity=".18"/><path d="m8.6 12.2 2.2 2.2 4.6-4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
@@ -51,15 +53,15 @@
     <div class="hero-grain" aria-hidden="true"></div>
     <div class="hero-inner">
       <div class="brand-mark"><svg class="ic"><use href="#i-logo"></use></svg></div>
-      <p class="eyebrow">EST. 2026 · DETECTIVE ARCHIVE</p>
+      <p class="eyebrow">EST. 2026 · TRPG CASE ARCHIVE</p>
       <h1 class="hero-title">사건 수첩<span class="hero-title-sub">CASE&nbsp;NOTEBOOK</span></h1>
-      <p class="hero-line" aria-live="polite"><span id="typeLine">획득한 단서를 한 곳에 모으세요.</span><span class="caret" aria-hidden="true"></span></p>
+      <p class="hero-line" aria-live="polite"><span id="typeLine">운영자가 사건 파일을 열면, 모두의 추리가 시작됩니다.</span><span class="caret" aria-hidden="true"></span></p>
       <ul class="hero-points">
-        <li><span class="num">01</span><span><b>단서 보드</b> — 발견 시각과 장소, 사진까지 그대로 기록</span></li>
-        <li><span class="num">02</span><span><b>공유 추론</b> — 모두의 메모와 의견이 실시간으로 쌓입니다</span></li>
-        <li><span class="num">03</span><span><b>어디서든</b> — 폰에서도, PC에서도 같은 수첩</span></li>
+        <li><span class="num">01</span><span><b>사건 파일</b> — 브리핑 자료와 개요를 한곳에 모아 판을 엽니다</span></li>
+        <li><span class="num">02</span><span><b>단서 보드</b> — 플레이어가 찾은 단서를 시각·장소·사진까지 기록</span></li>
+        <li><span class="num">03</span><span><b>공유 추론</b> — 테이블의 추리와 의견이 실시간으로 쌓입니다</span></li>
       </ul>
-      <p class="hero-foot">🔍 초대 코드 하나면 동료 탐정과 같은 사건을 봅니다.</p>
+      <p class="hero-foot">🔍 초대 코드 하나면 같은 사건을 함께 진행합니다.</p>
     </div>
   </div>
 
@@ -73,7 +75,7 @@
       <form id="authForm" novalidate autocomplete="on">
         <div class="field" id="fieldNickname" hidden>
           <label for="authNickname">닉네임 <span class="hint">수첩에 표시될 이름</span></label>
-          <input id="authNickname" name="nickname" type="text" maxlength="20" placeholder="예: 회색 코트의 탐정" autocomplete="nickname" />
+          <input id="authNickname" name="nickname" type="text" maxlength="20" placeholder="예: 회색 코트" autocomplete="nickname" />
         </div>
         <div class="field">
           <label for="authUsername">아이디 <span class="hint">영문·숫자 3~20자</span></label>
@@ -104,7 +106,7 @@
         </p>
       </form>
     </div>
-    <p class="auth-foot">사건 기록은 참여한 사건의 탐정들에게만 공개됩니다.</p>
+    <p class="auth-foot">사건 기록은 그 사건에 참여한 사람에게만 공개됩니다.</p>
   </div>
 </section>
 
@@ -127,7 +129,7 @@
       <button class="icon-btn" type="button" data-act="open-settings" aria-label="설정"><svg class="ic"><use href="#i-settings"></use></svg></button>
       <button class="avatar-btn" type="button" data-act="open-settings" aria-label="내 계정">
         <span class="avatar" id="meAvatar">?</span>
-        <span class="me-name" id="meName">탐정</span>
+        <span class="me-name" id="meName">참여자</span>
       </button>
     </div>
   </header>
@@ -147,32 +149,90 @@
     <section class="view" id="viewCases" data-view="cases">
       <div class="page-head">
         <div>
-          <p class="eyebrow">DETECTIVE ARCHIVE</p>
-          <h2 class="page-title">사건 파일</h2>
-          <p class="page-sub" id="casesSub">참여 중인 사건을 한눈에.</p>
+          <p class="eyebrow">CASE ARCHIVE</p>
+          <h2 class="page-title">사건 보관함</h2>
+          <p class="page-sub" id="casesSub">참여 중인 사건과 내가 연 사건을 한눈에.</p>
         </div>
         <div class="page-actions">
           <button type="button" class="btn btn-ghost" data-act="open-join"><svg class="ic"><use href="#i-users"></use></svg>초대 코드로 참여</button>
-          <button type="button" class="btn btn-primary" data-act="open-case"><svg class="ic"><use href="#i-plus"></use></svg>새 사건</button>
+          <button type="button" class="btn btn-primary" data-act="open-case"><svg class="ic"><use href="#i-plus"></use></svg>새 사건 등록</button>
         </div>
       </div>
 
       <div class="seg" role="tablist" aria-label="사건 필터">
         <button type="button" class="seg-btn is-active" data-filter="all" role="tab" aria-selected="true">전체</button>
-        <button type="button" class="seg-btn" data-filter="mine" role="tab" aria-selected="false">내 사건</button>
+        <button type="button" class="seg-btn" data-filter="mine" role="tab" aria-selected="false">운영 중</button>
       </div>
 
       <div class="case-grid" id="casesList"></div>
 
       <div class="empty" id="casesEmpty" hidden>
         <div class="empty-mark"><svg class="ic"><use href="#i-folder"></use></svg></div>
-        <h3 id="casesEmptyTitle">아직 사건 파일이 없습니다</h3>
-        <p id="casesEmptyText">첫 사건을 만들거나, 동료에게 받은 초대 코드로 참여해 보세요.</p>
+        <h3 id="casesEmptyTitle">아직 등록된 사건이 없습니다</h3>
+        <p id="casesEmptyText">새 사건을 등록하면 초대 코드가 생깁니다. 참여자는 코드로 들어와 단서와 추론을 함께 남깁니다.</p>
         <div class="empty-actions">
-          <button type="button" class="btn btn-primary" data-act="open-case">새 사건 만들기</button>
+          <button type="button" class="btn btn-primary" data-act="open-case">새 사건 등록</button>
           <button type="button" class="btn btn-ghost" data-act="open-join">초대 코드 입력</button>
         </div>
       </div>
+    </section>
+
+    <!-- 사건 개요 · 사건 파일 -->
+    <section class="view" id="viewCase" data-view="case" hidden>
+      <div class="case-detail-top">
+        <button type="button" class="back-link" data-act="switch-case"><svg class="ic"><use href="#i-back"></use></svg>사건 보관함</button>
+        <span class="case-no" id="caseDetailNo"></span>
+      </div>
+
+      <div class="case-head case-detail-head">
+        <div class="case-head-main">
+          <p class="eyebrow">CASE BRIEFING</p>
+          <div class="case-title-row">
+            <h2 class="case-title" id="caseDetailTitle">사건</h2>
+            <span class="role-badge" id="caseDetailRole" hidden>운영자</span>
+          </div>
+          <p class="case-desc" id="caseDetailDesc"></p>
+          <div class="case-meta" id="caseDetailMeta"></div>
+        </div>
+        <div class="case-head-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-act="edit-case" id="caseEditBtn" hidden>사건 정보 수정</button>
+          <button type="button" class="btn btn-danger btn-sm" data-act="delete-case" id="caseDeleteBtn" hidden>사건 삭제</button>
+          <button type="button" class="btn btn-ghost" data-act="goto-memos"><svg class="ic"><use href="#i-memo"></use></svg>추론</button>
+          <button type="button" class="btn btn-primary" data-act="goto-clues"><svg class="ic"><use href="#i-clue"></use></svg>단서 보드</button>
+        </div>
+      </div>
+
+      <section class="panel files-panel">
+        <div class="panel-head">
+          <div class="panel-head-main">
+            <h3>사건 파일 <span class="panel-sub">브리핑 자료</span></h3>
+            <p class="panel-hint" id="filesHint"></p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="add-case-files" id="caseFileAddBtn" hidden>
+            <svg class="ic"><use href="#i-plus"></use></svg>사건 파일 등록
+          </button>
+        </div>
+        <div class="file-grid" id="caseFilesList"></div>
+        <div class="empty empty-inline" id="caseFilesEmpty" hidden>
+          <div class="empty-mark"><svg class="ic"><use href="#i-file"></use></svg></div>
+          <h3>아직 사건 파일이 없습니다</h3>
+          <p id="caseFilesEmptyText">이미지나 PDF 브리핑 자료를 올리면 참여자들이 함께 열람할 수 있습니다.</p>
+          <div class="empty-actions" id="caseFilesEmptyActions">
+            <button type="button" class="btn btn-primary" data-act="add-case-files">사건 파일 등록</button>
+          </div>
+        </div>
+        <input id="caseFileInput" type="file" multiple hidden accept="image/*,application/pdf,.pdf,.txt,.md,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx,.csv,.json" />
+      </section>
+
+      <section class="panel members-panel">
+        <div class="panel-head">
+          <div class="panel-head-main">
+            <h3>참여자 <span class="panel-sub" id="caseMemberCount"></span></h3>
+            <p class="panel-hint">운영자는 사건과 사건 파일을 관리하고, 참여자는 단서와 추론을 함께 남깁니다.</p>
+          </div>
+        </div>
+        <ul class="member-list" id="caseMemberList"></ul>
+      </section>
     </section>
 
     <!-- 단서 -->
@@ -202,7 +262,7 @@
       <div class="empty" id="cluesEmpty" hidden>
         <div class="empty-mark"><svg class="ic"><use href="#i-clue"></use></svg></div>
         <h3 id="cluesEmptyTitle">첫 단서를 기록해 보세요</h3>
-        <p id="cluesEmptyText">사진과 발견 장소, 중요도를 남기면 동료들이 같은 그림을 그릴 수 있어요.</p>
+        <p id="cluesEmptyText">사진·발견 장소·중요도를 남기면 참여자들이 같은 그림을 그릴 수 있어요.</p>
         <div class="empty-actions">
           <button type="button" class="btn btn-primary" data-act="open-clue" id="clueEmptyAddBtn">단서 기록하기</button>
           <button type="button" class="btn btn-ghost" data-act="switch-case" id="clueEmptySwitchBtn" hidden>다른 사건 보기</button>
@@ -227,7 +287,7 @@
         <div class="composer-head">
           <span class="avatar avatar-sm" id="memoAvatar">?</span>
           <strong id="memoComposerName">나</strong>
-          <span class="composer-hint">추론은 사건의 모든 탐정에게 공유됩니다</span>
+          <span class="composer-hint">추론은 사건의 모든 참여자에게 공유됩니다</span>
         </div>
         <input id="memoTitle" type="text" maxlength="80" placeholder="한 줄 제목 (선택)" autocomplete="off" />
         <textarea id="memoBody" rows="3" maxlength="4000" placeholder="지금까지의 추론을 적어 보세요. 예: 피해자의 우산은 젖어 있지 않았다 — 비를 피해 들어온 게 아니다."></textarea>
@@ -247,7 +307,7 @@
       <div class="empty" id="memosEmpty" hidden>
         <div class="empty-mark"><svg class="ic"><use href="#i-memo"></use></svg></div>
         <h3>아직 추론이 없습니다</h3>
-        <p>첫 번째 가설을 남겨 보세요. 동료들의 의견이 여기에 이어집니다.</p>
+        <p>첫 번째 가설을 남겨 보세요. 참여자들의 의견이 여기에 이어집니다.</p>
         <div class="empty-actions">
           <button type="button" class="btn btn-primary" data-act="focus-memo" id="memoEmptyBtn">추론 쓰기</button>
         </div>
@@ -268,28 +328,64 @@
 
   <!-- 새 사건 -->
   <div class="modal" id="modalCase" role="dialog" aria-modal="true" aria-labelledby="modalCaseTitle" hidden>
-    <div class="modal-card">
+    <div class="modal-card modal-lg">
       <div class="modal-head">
-        <div><p class="eyebrow">NEW CASE FILE</p><h3 id="modalCaseTitle">새 사건 열기</h3></div>
+        <div><p class="eyebrow">NEW CASE FILE</p><h3 id="modalCaseTitle">새 사건 등록</h3></div>
         <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
       </div>
       <form id="formCase" class="modal-body" novalidate>
         <div class="field">
           <label for="caseTitle">사건 이름</label>
-          <input id="caseTitle" type="text" maxlength="80" placeholder="예: 새벽 두 시의 도서관" required />
+          <input id="caseTitle" type="text" maxlength="80" placeholder="예: 붉은 달이 뜨는 밤" required />
         </div>
         <div class="field">
-          <label for="caseDesc">한 줄 설명 <span class="hint">선택</span></label>
-          <textarea id="caseDesc" rows="2" maxlength="300" placeholder="어떤 사건인지 짧게 적어 두세요."></textarea>
+          <label for="caseDesc">사건 소개 <span class="hint">선택 · 참여자에게 보입니다</span></label>
+          <textarea id="caseDesc" rows="2" maxlength="300" placeholder="어떤 사건인지, 참여자에게 어떤 정보까지 열어 줄지 적어 두세요."></textarea>
+        </div>
+        <div class="field">
+          <label>사건 파일 <span class="hint">선택 · 이미지/PDF/문서 · 파일당 20MB</span></label>
+          <div class="drop file-drop" id="caseFilesDrop">
+            <input id="caseFileInputNew" type="file" multiple hidden accept="image/*,application/pdf,.pdf,.txt,.md,.doc,.docx,.hwp,.hwpx,.ppt,.pptx,.xls,.xlsx,.csv,.json" />
+            <div class="drop-empty">
+              <svg class="ic"><use href="#i-file"></use></svg>
+              <p><b>브리핑 자료를 끌어다 놓거나 눌러서 선택</b><span>사건을 연 뒤에도 추가할 수 있습니다.</span></p>
+            </div>
+          </div>
+          <ul class="picked-files" id="caseFilesPicked"></ul>
         </div>
         <div class="notice">
-          <svg class="ic"><use href="#i-users"></use></svg>
-          <p>사건을 만들면 <b>초대 코드</b>가 생깁니다. 동료에게 코드를 알려 주면 같은 수첩을 함께 봅니다.</p>
+          <svg class="ic"><use href="#i-seal"></use></svg>
+          <p>사건을 등록하는 사람이 <b>운영자(GM)</b>가 됩니다. 운영자만 사건 정보와 사건 파일을 고칠 수 있고, 참여자는 <b>초대 코드</b>로 들어와 단서와 추론을 함께 남깁니다.</p>
         </div>
         <p class="form-error" id="caseError" role="alert" hidden></p>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" data-close>취소</button>
-          <button type="submit" class="btn btn-primary">사건 만들기</button>
+          <button type="submit" class="btn btn-primary">사건 등록</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 사건 정보 수정 (운영자) -->
+  <div class="modal" id="modalCaseEdit" role="dialog" aria-modal="true" aria-labelledby="modalCaseEditTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div><p class="eyebrow">EDIT CASE FILE</p><h3 id="modalCaseEditTitle">사건 정보 수정</h3></div>
+        <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+      </div>
+      <form id="formCaseEdit" class="modal-body" novalidate>
+        <div class="field">
+          <label for="caseEditTitle">사건 이름</label>
+          <input id="caseEditTitle" type="text" maxlength="80" required />
+        </div>
+        <div class="field">
+          <label for="caseEditDesc">사건 소개</label>
+          <textarea id="caseEditDesc" rows="3" maxlength="300"></textarea>
+        </div>
+        <p class="form-error" id="caseEditError" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>취소</button>
+          <button type="submit" class="btn btn-primary">저장</button>
         </div>
       </form>
     </div>
@@ -429,6 +525,30 @@
           <p><code>service_role</code> 키는 절대 넣지 마세요. anon 키만으로 동작하도록 설계되어 있습니다.</p>
         </div>
         <p class="setup-now" id="setupNow"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 사건 파일 열람 -->
+  <div class="modal" id="modalFileView" role="dialog" aria-modal="true" aria-labelledby="fileViewTitle" hidden>
+    <div class="modal-card modal-lg file-view-card">
+      <div class="modal-head">
+        <div><p class="eyebrow">CASE FILE</p><h3 id="fileViewTitle">사건 파일</h3></div>
+        <div class="file-view-actions">
+          <a class="btn btn-ghost btn-sm" id="fileViewOpen" target="_blank" rel="noopener">새 탭에서 열기</a>
+          <a class="btn btn-primary btn-sm" id="fileViewDownload">다운로드</a>
+          <button type="button" class="icon-btn" data-close aria-label="닫기"><svg class="ic"><use href="#i-close"></use></svg></button>
+        </div>
+      </div>
+      <div class="modal-body file-view-body">
+        <iframe id="fileViewFrame" title="사건 파일 미리보기"></iframe>
+        <p class="file-view-fallback" id="fileViewFallback">PDF가 보이지 않으면 <b>새 탭에서 열기</b> 또는 <b>다운로드</b>를 눌러 주세요.</p>
+        <div class="file-view-doc" id="fileViewDoc" hidden>
+          <svg class="ic"><use href="#i-file"></use></svg>
+          <b id="fileViewDocName"></b>
+          <span id="fileViewDocMeta"></span>
+          <p>브라우저에서 미리 볼 수 없는 형식입니다. 다운로드해서 열어 주세요.</p>
+        </div>
       </div>
     </div>
   </div>
